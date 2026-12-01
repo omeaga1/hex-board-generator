@@ -72,6 +72,21 @@ const DEFS = `
   <radialGradient id="g-vignette" cx="50%" cy="50%" r="55%">
     <stop offset=".7" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".18"/>
   </radialGradient>
+  <filter id="bevel" x="-5%" y="-5%" width="110%" height="110%">
+    <feGaussianBlur in="SourceAlpha" stdDeviation="2.2" result="b"/>
+    <feSpecularLighting in="b" surfaceScale="3" specularConstant=".55" specularExponent="18" lighting-color="#fff6e0" result="spec">
+      <feDistantLight azimuth="225" elevation="40"/>
+    </feSpecularLighting>
+    <feComposite in="spec" in2="SourceAlpha" operator="in"/>
+  </filter>
+  <filter id="landShadow" x="-10%" y="-10%" width="120%" height="120%">
+    <feGaussianBlur in="SourceAlpha" stdDeviation="5"/><feOffset dx="3" dy="5"/>
+    <feComponentTransfer><feFuncA type="linear" slope=".55"/></feComponentTransfer>
+  </filter>
+  <filter id="shallows" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="9"/></filter>
+  <radialGradient id="g-deep" cx="50%" cy="50%" r="50%">
+    <stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#04101c" stop-opacity=".55"/>
+  </radialGradient>
   <filter id="shadow" x="-40%" y="-40%" width="180%" height="180%">
     <feDropShadow dx="0" dy="1.6" stdDeviation="1.6" flood-color="#000" flood-opacity=".45"/>
   </filter>
@@ -104,7 +119,11 @@ export function renderBoard(b: Board, ro: RenderOpts): string {
 
   // Ocean and beach, built from enlarged hex silhouettes so they follow the island's outline.
   const seaHex = layout.hexes.map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE * 1.7)}"/>`).join('')
-  sea = `<g fill="#245b80" filter="url(#t-sea)">${seaHex}</g>`
+  const coastal = layout.hexes.filter((h) => h.coastal)
+  sea = `<g fill="#245b80" filter="url(#t-sea)">${seaHex}</g>
+    <g fill="#3f9bab" fill-opacity=".55" filter="url(#shallows)">${coastal.map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE * 1.32)}"/>`).join('')}</g>
+    <clipPath id="seaClip">${seaHex}</clipPath>
+    <rect x="${-PAD}" y="${-PAD}" width="${layout.width + 2 * PAD}" height="${layout.height + 2 * PAD}" fill="url(#g-deep)" clip-path="url(#seaClip)"/>`
   sand = `<g fill="#d8c393" filter="url(#t-sand)">${layout.hexes.filter((h) => h.coastal)
     .map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE * 1.09)}"/>`).join('')}</g>`
   const surf = `<g fill="none" stroke="#e9f1f2" stroke-opacity=".35" stroke-width="2.5">${layout.hexes.filter((h) => h.coastal)
@@ -116,6 +135,7 @@ export function renderBoard(b: Board, ro: RenderOpts): string {
     land += `<g class="tile" style="animation-delay:${i * 22}ms">
       <polygon points="${pts}" fill="${BASE[t.resource]}" filter="url(#t-${t.resource})"/>
       <polygon points="${pts}" fill="#000" filter="url(#inner)"/>
+      <polygon points="${pts}" fill="#000" filter="url(#bevel)" style="mix-blend-mode:screen" opacity=".9"/>
       <polygon points="${pts}" fill="none" stroke="#efe6cf" stroke-opacity=".85" stroke-width="1.6" stroke-linejoin="round"/>
       <g class="back"><polygon points="${pts}" fill="#2a2f36" stroke="#efe6cf" stroke-opacity=".6" stroke-width="1.6"/>
         <polygon points="${hexPoints(h.x, h.y, HEX_SIZE * 0.72)}" fill="none" stroke="#c8a96a" stroke-opacity=".5" stroke-width="1"/>
@@ -128,7 +148,8 @@ export function renderBoard(b: Board, ro: RenderOpts): string {
       let dots = ''
       for (let k = 0; k < p; k++) dots += `<circle cx="${(h.x + (k - (p - 1) / 2) * 3.8).toFixed(1)}" cy="${h.y + 10.5}" r="1.25" fill="${ink}"/>`
       tokens += `<g class="token" style="animation-delay:${300 + i * 22}ms">
-        <circle cx="${h.x}" cy="${h.y}" r="17" fill="url(#g-token)" filter="url(#shadow)"/>
+        <circle cx="${h.x}" cy="${h.y + 1.6}" r="17" fill="#a8946a" filter="url(#shadow)"/>
+        <circle cx="${h.x}" cy="${h.y}" r="17" fill="url(#g-token)"/>
         <circle cx="${h.x}" cy="${h.y}" r="15.2" fill="none" stroke="#b9a479" stroke-width=".6"/>
         <text x="${h.x}" y="${h.y + 4.6}" text-anchor="middle" font-size="${hot ? 18 : 16}" font-weight="700" fill="${ink}" class="num">${t.number}</text>${dots}</g>`
     }
@@ -177,6 +198,7 @@ export function renderBoard(b: Board, ro: RenderOpts): string {
   const vb = `${-PAD} ${-PAD} ${layout.width + 2 * PAD} ${layout.height + 2 * PAD}`
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" role="img" aria-label="Generated board" class="${ro.facedown ? 'facedown' : ''}">
     <style>.num{font-family:'Cormorant Garamond',Georgia,serif;font-feature-settings:'lnum' 1;font-variant-numeric:lining-nums}.ui{font-family:Inter,system-ui,sans-serif}</style>
-    ${DEFS}${sea}${surf}${sand}<g>${ports}</g><g>${land}</g><g>${tokens}</g><g class="heat">${heat}</g>
+    ${DEFS}${sea}${surf}${sand}<g>${ports}</g>
+    <g filter="url(#landShadow)">${layout.hexes.map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE)}"/>`).join('')}</g><g>${land}</g><g>${tokens}</g><g class="heat">${heat}</g>
   </svg>`
 }
