@@ -9,12 +9,12 @@ import type { Board, HarborKind, Resource } from './engine/types'
  */
 
 export const BASE: Record<Resource, string> = {
-  forest: '#2e5a2c',
-  pasture: '#7fa64a',
-  fields: '#d6b04a',
-  hills: '#b4593a',
-  mountains: '#7d7a78',
-  desert: '#d9c08a',
+  forest: '#2f8f45',
+  pasture: '#93d35a',
+  fields: '#f3c23c',
+  hills: '#e2683b',
+  mountains: '#9aa6b4',
+  desert: '#efd9a0',
 }
 
 interface Tex {
@@ -26,15 +26,16 @@ interface Tex {
   snow?: boolean
 }
 
+// Gentle relief and bright light: the color stays vivid, the texture adds richness.
 const TEX: Record<Resource | 'sea' | 'sand', Tex> = {
-  forest: { freq: '0.16', octaves: 4, scale: 5, elevation: 38, tint: { freq: '0.03', color: '#1c3d1d', amount: 0.55 } },
-  pasture: { freq: '0.3 0.22', octaves: 3, scale: 1.3, elevation: 55, tint: { freq: '0.025', color: '#4f7a35', amount: 0.55 } },
-  fields: { freq: '0.02 0.32', octaves: 3, scale: 1.1, elevation: 55, tint: { freq: '0.03', color: '#a9852e', amount: 0.55 } },
-  hills: { freq: '0.05 0.09', octaves: 5, scale: 4, elevation: 40, tint: { freq: '0.03', color: '#8a3b22', amount: 0.45 } },
-  mountains: { freq: '0.045', octaves: 6, scale: 9, elevation: 32, snow: true, tint: { freq: '0.02', color: '#5a5854', amount: 0.4 } },
-  desert: { freq: '0.025 0.11', octaves: 3, scale: 1.5, elevation: 52, tint: { freq: '0.02', color: '#e6d3a4', amount: 0.5 } },
-  sea: { freq: '0.02 0.07', octaves: 3, scale: 1.6, elevation: 60, tint: { freq: '0.008', color: '#123a5a', amount: 0.6 } },
-  sand: { freq: '0.25', octaves: 2, scale: 0.8, elevation: 60 },
+  forest: { freq: '0.12', octaves: 3, scale: 1.6, elevation: 62, tint: { freq: '0.03', color: '#1f6e33', amount: 0.45 } },
+  pasture: { freq: '0.3 0.22', octaves: 3, scale: 0.9, elevation: 65, tint: { freq: '0.025', color: '#6dbb3e', amount: 0.45 } },
+  fields: { freq: '0.02 0.3', octaves: 2, scale: 0.8, elevation: 66, tint: { freq: '0.03', color: '#e3a722', amount: 0.45 } },
+  hills: { freq: '0.05 0.09', octaves: 4, scale: 1.4, elevation: 62, tint: { freq: '0.03', color: '#c94f27', amount: 0.4 } },
+  mountains: { freq: '0.05', octaves: 4, scale: 1.8, elevation: 60, tint: { freq: '0.02', color: '#7f8b99', amount: 0.4 } },
+  desert: { freq: '0.025 0.11', octaves: 3, scale: 0.9, elevation: 66, tint: { freq: '0.02', color: '#f6e6b8', amount: 0.5 } },
+  sea: { freq: '0.02 0.07', octaves: 3, scale: 1.1, elevation: 68, tint: { freq: '0.008', color: '#1f6fae', amount: 0.5 } },
+  sand: { freq: '0.25', octaves: 2, scale: 0.6, elevation: 68 },
 }
 
 function textureFilter(id: string, t: Tex, seed: number): string {
@@ -54,7 +55,7 @@ function textureFilter(id: string, t: Tex, seed: number): string {
     <feTurbulence type="fractalNoise" baseFrequency="${t.freq}" numOctaves="${t.octaves}" seed="${seed}" result="noise"/>
     <feColorMatrix in="noise" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 0 0 0 0" result="h"/>
     ${tint}
-    <feDiffuseLighting in="h" surfaceScale="${t.scale}" diffuseConstant="1.15" lighting-color="#fff" result="light">
+    <feDiffuseLighting in="h" surfaceScale="${t.scale}" diffuseConstant="1.3" lighting-color="#fff" result="light">
       <feDistantLight azimuth="225" elevation="${t.elevation}"/>
     </feDiffuseLighting>
     <feBlend in="tinted" in2="light" mode="multiply" result="shaded"/>
@@ -63,9 +64,81 @@ function textureFilter(id: string, t: Tex, seed: number): string {
   </filter>`
 }
 
+/* ---------- detailed illustrations (original), shaded with gradients ---------- */
+const ART_DEFS = `
+  <radialGradient id="a-crown" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#6fd46a"/><stop offset=".55" stop-color="#2f9a45"/><stop offset="1" stop-color="#176b2f"/></radialGradient>
+  <radialGradient id="a-crown2" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#58c25e"/><stop offset=".55" stop-color="#23803a"/><stop offset="1" stop-color="#0f5525"/></radialGradient>
+  <linearGradient id="a-pine" x1="0" x2="1"><stop offset="0" stop-color="#3fae55"/><stop offset=".5" stop-color="#23853b"/><stop offset=".5" stop-color="#196a2e"/><stop offset="1" stop-color="#145a27"/></linearGradient>
+  <radialGradient id="a-wool" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#f1eee6"/><stop offset="1" stop-color="#cfc9bb"/></radialGradient>
+  <linearGradient id="a-wheat" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff0a8"/><stop offset=".6" stop-color="#f0b92e"/><stop offset="1" stop-color="#c98a14"/></linearGradient>
+  <linearGradient id="a-brick" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#f29066"/><stop offset="1" stop-color="#b5431f"/></linearGradient>
+  <linearGradient id="a-clay" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#c85a31"/><stop offset="1" stop-color="#8e3418"/></linearGradient>
+  <linearGradient id="a-rockL" x1="0" x2="1"><stop offset="0" stop-color="#d4dbe3"/><stop offset="1" stop-color="#a6b0bc"/></linearGradient>
+  <linearGradient id="a-rockD" x1="0" x2="1"><stop offset="0" stop-color="#7a8593"/><stop offset="1" stop-color="#5d6773"/></linearGradient>
+  <linearGradient id="a-dune" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fbeac0"/><stop offset="1" stop-color="#e2c27c"/></linearGradient>
+
+  <symbol id="d-tree" viewBox="-10 -14 20 24" overflow="visible">
+    <ellipse cx="2.5" cy="8" rx="7" ry="2.4" fill="#000" opacity=".22"/>
+    <rect x="-1.1" y="2" width="2.2" height="6" rx=".8" fill="#6b4423"/>
+    <circle cx="0" cy="-3" r="7" fill="url(#a-crown)"/>
+    <circle cx="-3.2" cy="-1" r="4.2" fill="url(#a-crown2)" opacity=".9"/>
+    <circle cx="-2" cy="-6" r="2" fill="#9be38f" opacity=".45"/>
+  </symbol>
+  <symbol id="d-pine" viewBox="-8 -16 16 26" overflow="visible">
+    <ellipse cx="2.5" cy="8.5" rx="6" ry="2" fill="#000" opacity=".22"/>
+    <rect x="-1" y="4" width="2" height="5" fill="#5c3a1c"/>
+    <path d="M0-15 6.5-3H3.5L8 5H-8L-3.5-3H-6.5Z" fill="url(#a-pine)"/>
+  </symbol>
+  <symbol id="d-sheep" viewBox="-10 -8 20 16" overflow="visible">
+    <ellipse cx="1" cy="6.2" rx="8" ry="2" fill="#000" opacity=".2"/>
+    <path d="M-5 3v3.5M-2 3.5v3.3M2.5 3.5v3.3M5 3v3.5" stroke="#3a332c" stroke-width="1.3" stroke-linecap="round"/>
+    <g fill="url(#a-wool)"><circle cx="-4.5" cy="-.5" r="3.6"/><circle cx="-1" cy="-2" r="3.8"/><circle cx="2.8" cy="-1" r="3.6"/><circle cx="-2.5" cy="1.8" r="3.4"/><circle cx="1.8" cy="1.8" r="3.4"/></g>
+    <ellipse cx="7" cy="-.8" rx="2.6" ry="2.1" fill="#3a332c"/><ellipse cx="6.4" cy="-2.6" rx="1" ry=".6" fill="#3a332c"/>
+  </symbol>
+  <symbol id="d-sheaf" viewBox="-7 -12 14 22" overflow="visible">
+    <ellipse cx="1.5" cy="8.5" rx="5.5" ry="1.8" fill="#000" opacity=".2"/>
+    <path d="M-4 8 0-4 4 8M-2 8 0-4 2 8M0 8V-4" stroke="#b98219" stroke-width=".9" fill="none"/>
+    <path d="M-4.5 1.2h9" stroke="#8a5d0f" stroke-width="1.4"/>
+    <g fill="url(#a-wheat)">${[-11, -8, -5].map((y) => `<ellipse cx="-1.8" cy="${y}" rx="1.5" ry="2.6" transform="rotate(-28 -1.8 ${y})"/><ellipse cx="1.8" cy="${y}" rx="1.5" ry="2.6" transform="rotate(28 1.8 ${y})"/>`).join('')}<ellipse cx="0" cy="-12.8" rx="1.3" ry="2.4"/></g>
+  </symbol>
+  <symbol id="d-bricks" viewBox="-10 -8 20 16" overflow="visible">
+    <ellipse cx="1.5" cy="6.5" rx="9" ry="2" fill="#000" opacity=".22"/>
+    <g fill="url(#a-brick)" stroke="#7d2c12" stroke-width=".5">
+      <rect x="-8" y="1.5" width="5.2" height="3.2" rx=".4"/><rect x="-2.6" y="1.5" width="5.2" height="3.2" rx=".4"/><rect x="2.8" y="1.5" width="5.2" height="3.2" rx=".4"/>
+      <rect x="-5.4" y="-1.9" width="5.2" height="3.2" rx=".4"/><rect x="0" y="-1.9" width="5.2" height="3.2" rx=".4"/>
+      <rect x="-2.6" y="-5.3" width="5.2" height="3.2" rx=".4"/>
+    </g>
+  </symbol>
+  <symbol id="d-claypit" viewBox="-12 -7 24 14" overflow="visible">
+    <ellipse cx="0" cy="1" rx="11" ry="5.5" fill="url(#a-clay)"/>
+    <ellipse cx="0" cy="2" rx="7.5" ry="3.4" fill="#7a2c12"/>
+    <path d="M-11 1q11-9 22 0" stroke="#f0a27e" stroke-width=".8" fill="none" opacity=".7"/>
+  </symbol>
+  <symbol id="d-peak" viewBox="-14 -14 28 24" overflow="visible">
+    <ellipse cx="2" cy="9" rx="13" ry="2.4" fill="#000" opacity=".18"/>
+    <path d="M-13 9-1-12 12 9Z" fill="url(#a-rockL)"/>
+    <path d="M-1-12 12 9H2L-1-2Z" fill="url(#a-rockD)"/>
+    <path d="M-1-12-5.3-4.8-3-5.8-1.4-3.6.4-5.6 2.4-4.4Z" fill="#fff"/>
+  </symbol>
+  <symbol id="d-boulder" viewBox="-6 -5 12 10" overflow="visible">
+    <ellipse cx="1" cy="3.6" rx="5.5" ry="1.4" fill="#000" opacity=".2"/>
+    <path d="M-5 3-3.5-2.5 0-4 4-2 5 3Z" fill="url(#a-rockL)"/><path d="M0-4 4-2 5 3H1Z" fill="url(#a-rockD)"/>
+  </symbol>
+  <symbol id="d-dune" viewBox="-14 -6 28 10" overflow="visible">
+    <path d="M-14 4Q-5-6 4 1Q9-2 14 4Z" fill="url(#a-dune)"/>
+    <path d="M-5-3.6Q0-.5 4 1" stroke="#d1ab5f" stroke-width=".8" fill="none"/>
+  </symbol>
+  <symbol id="d-cactus" viewBox="-6 -10 12 18" overflow="visible">
+    <ellipse cx="1.5" cy="7.5" rx="4.5" ry="1.3" fill="#000" opacity=".2"/>
+    <path d="M0 7V-8M0 0H-3.5V-4M0 2H3.5V-2.5" stroke="#3f9a4a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <path d="M-.6 6V-7.5" stroke="#7fd07a" stroke-width=".7" stroke-linecap="round"/>
+  </symbol>
+`
+
 const DEFS = `
 <defs>
   ${Object.entries(TEX).map(([k, t], i) => textureFilter(`t-${k}`, t, 11 + i * 17)).join('')}
+  ${ART_DEFS}
   <radialGradient id="g-token" cx="42%" cy="36%" r="70%">
     <stop offset="0" stop-color="#fbf6ea"/><stop offset=".75" stop-color="#efe5cf"/><stop offset="1" stop-color="#d9caa6"/>
   </radialGradient>
@@ -85,7 +158,7 @@ const DEFS = `
   </filter>
   <filter id="shallows" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="9"/></filter>
   <radialGradient id="g-deep" cx="50%" cy="50%" r="50%">
-    <stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#04101c" stop-opacity=".55"/>
+    <stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#0b3a66" stop-opacity=".5"/>
   </radialGradient>
   <filter id="shadow" x="-40%" y="-40%" width="180%" height="180%">
     <feDropShadow dx="0" dy="1.6" stdDeviation="1.6" flood-color="#000" flood-opacity=".45"/>
@@ -93,9 +166,62 @@ const DEFS = `
   <filter id="inner" x="-5%" y="-5%" width="110%" height="110%">
     <feGaussianBlur in="SourceAlpha" stdDeviation="3" result="b"/>
     <feComposite in="SourceAlpha" in2="b" operator="arithmetic" k2="1" k3="-1" result="edge"/>
-    <feFlood flood-color="#000" flood-opacity=".35"/><feComposite in2="edge" operator="in"/>
+    <feFlood flood-color="#000" flood-opacity=".22"/><feComposite in2="edge" operator="in"/>
   </filter>
 </defs>`
+
+type Item = { sym: string; w: number; h: number }
+const SCENES: Record<Resource, { items: Item[]; slots: number; r: [number, number] }> = {
+  forest: { items: [{ sym: 'tree', w: 18, h: 22 }, { sym: 'pine', w: 14, h: 23 }, { sym: 'tree', w: 16, h: 19 }, { sym: 'pine', w: 12, h: 20 }], slots: 13, r: [22, 36] },
+  pasture: { items: [{ sym: 'sheep', w: 17, h: 13 }, { sym: 'sheep', w: 14, h: 11 }], slots: 4, r: [25, 32] },
+  fields: { items: [{ sym: 'sheaf', w: 12, h: 19 }, { sym: 'sheaf', w: 10, h: 16 }], slots: 6, r: [25, 32] },
+  hills: { items: [{ sym: 'bricks', w: 18, h: 14 }, { sym: 'claypit', w: 20, h: 12 }, { sym: 'bricks', w: 14, h: 11 }], slots: 5, r: [24, 32] },
+  mountains: { items: [{ sym: 'peak', w: 28, h: 23 }, { sym: 'peak', w: 21, h: 18 }, { sym: 'boulder', w: 10, h: 9 }], slots: 6, r: [23, 32] },
+  desert: { items: [{ sym: 'dune', w: 30, h: 11 }, { sym: 'cactus', w: 12, h: 18 }, { sym: 'dune', w: 24, h: 9 }], slots: 3, r: [8, 26] },
+}
+
+/** Tiny deterministic RNG per hex so a board always draws the same way. */
+function hexRng(id: number) {
+  let a = Math.imul(id + 1, 2654435761)
+  return () => {
+    a = Math.imul(a ^ (a >>> 15), 2246822519)
+    a = Math.imul(a ^ (a >>> 13), 3266489917)
+    return ((a ^= a >>> 16) >>> 0) / 4294967296
+  }
+}
+
+function scene(res: Resource, x: number, y: number, id: number, clip: string): string {
+  const rnd = hexRng(id)
+  const { items, slots, r } = SCENES[res]
+  const placed: { x: number; y: number; it: Item }[] = []
+  const start = rnd() * Math.PI * 2
+  for (let i = 0; i < slots; i++) {
+    const a = start + (i / slots) * Math.PI * 2 + (rnd() - 0.5) * 0.35
+    const rr = r[0] + rnd() * (r[1] - r[0])
+    placed.push({ x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr * 0.9, it: items[i % items.length] })
+  }
+  if (res === 'desert') placed.splice(0, placed.length,
+    { x: x - 12, y: y + 28, it: items[0] }, { x: x + 20, y: y - 24, it: items[2] }, { x: x + 26, y: y + 12, it: items[2] },
+    { x: x - 26, y: y - 12, it: items[1] }, { x: x - 6, y: y - 30, it: items[0] }, { x: x + 10, y: y + 30, it: items[1] })
+  placed.sort((p, q) => p.y - q.y) // back to front
+  let out = ''
+  if (res === 'fields') {
+    // furrowed crop rows across the tile
+    let rows = ''
+    for (let k = -60; k <= 60; k += 5) rows += `<line x1="${x - 60}" y1="${y + k}" x2="${x + 60}" y2="${y + k + 34}" stroke="${k % 10 ? '#d99b1f' : '#fff1b0'}" stroke-opacity="${k % 10 ? .32 : .28}" stroke-width="1.6"/>`
+    out += `<g clip-path="url(#${clip})">${rows}</g>`
+  }
+  if (res === 'pasture') {
+    for (let k = 0; k < 14; k++) {
+      const a = rnd() * Math.PI * 2, rr = 18 + rnd() * 22
+      out += `<circle cx="${(x + Math.cos(a) * rr).toFixed(1)}" cy="${(y + Math.sin(a) * rr).toFixed(1)}" r="${(0.7 + rnd() * 0.6).toFixed(1)}" fill="${['#fff7c2', '#ffffff', '#f7d3ef'][k % 3]}" opacity=".85"/>`
+    }
+  }
+  for (const p of placed) {
+    out += `<use href="#d-${p.it.sym}" x="${(p.x - p.it.w / 2).toFixed(1)}" y="${(p.y - p.it.h / 2).toFixed(1)}" width="${p.it.w}" height="${p.it.h}"/>`
+  }
+  return out
+}
 
 const hexPoints = (cx: number, cy: number, r: number) =>
   Array.from({ length: 6 }, (_, i) => {
@@ -120,11 +246,11 @@ export function renderBoard(b: Board, ro: RenderOpts): string {
   // Ocean and beach, built from enlarged hex silhouettes so they follow the island's outline.
   const seaHex = layout.hexes.map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE * 1.7)}"/>`).join('')
   const coastal = layout.hexes.filter((h) => h.coastal)
-  sea = `<g fill="#245b80" filter="url(#t-sea)">${seaHex}</g>
-    <g fill="#3f9bab" fill-opacity=".55" filter="url(#shallows)">${coastal.map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE * 1.32)}"/>`).join('')}</g>
+  sea = `<g fill="#2f8fd0" filter="url(#t-sea)">${seaHex}</g>
+    <g fill="#56d0d6" fill-opacity=".6" filter="url(#shallows)">${coastal.map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE * 1.32)}"/>`).join('')}</g>
     <clipPath id="seaClip">${seaHex}</clipPath>
     <rect x="${-PAD}" y="${-PAD}" width="${layout.width + 2 * PAD}" height="${layout.height + 2 * PAD}" fill="url(#g-deep)" clip-path="url(#seaClip)"/>`
-  sand = `<g fill="#d8c393" filter="url(#t-sand)">${layout.hexes.filter((h) => h.coastal)
+  sand = `<g fill="#f1dca2" filter="url(#t-sand)">${layout.hexes.filter((h) => h.coastal)
     .map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE * 1.09)}"/>`).join('')}</g>`
   const surf = `<g fill="none" stroke="#e9f1f2" stroke-opacity=".35" stroke-width="2.5">${layout.hexes.filter((h) => h.coastal)
     .map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE * 1.15)}"/>`).join('')}</g>`
@@ -133,7 +259,9 @@ export function renderBoard(b: Board, ro: RenderOpts): string {
     const t = tiles[h.id]
     const pts = hexPoints(h.x, h.y, HEX_SIZE - 0.5)
     land += `<g class="tile" style="animation-delay:${i * 22}ms">
+      <clipPath id="c${h.id}"><polygon points="${pts}"/></clipPath>
       <polygon points="${pts}" fill="${BASE[t.resource]}" filter="url(#t-${t.resource})"/>
+      <g clip-path="url(#c${h.id})">${scene(t.resource, h.x, h.y, h.id + tiles.length * 31, `c${h.id}`)}</g>
       <polygon points="${pts}" fill="#000" filter="url(#inner)"/>
       <polygon points="${pts}" fill="#000" filter="url(#bevel)" style="mix-blend-mode:screen" opacity=".9"/>
       <polygon points="${pts}" fill="none" stroke="#efe6cf" stroke-opacity=".85" stroke-width="1.6" stroke-linejoin="round"/>
