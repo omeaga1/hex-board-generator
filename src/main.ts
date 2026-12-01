@@ -48,8 +48,8 @@ const resourceOpts = opt('', 'Off') + Object.entries(RESOURCE_NAME).map(([k, v])
 const app = document.querySelector<HTMLDivElement>('#app')!
 app.innerHTML = `
   <header>
-    <h1>Hex Board Generator</h1>
-    <p>Fair, beautiful, shareable boards for the base game. 3–4 and 5–6 players.</p>
+    <h1>Hex Board <span>Generator</span></h1>
+    <p>Balanced, shareable boards for the base game · 3–4 and 5–6 players</p>
   </header>
   <div class="layout">
     <section class="stage">
@@ -59,8 +59,11 @@ app.innerHTML = `
         <button id="share">Copy link</button>
         <button id="png">Save image</button>
         <button id="print">Print</button>
+        <span class="spacer"></span>
+        <span class="kbd">Press <b>Space</b> to reroll</span>
       </div>
       <div id="score"></div>
+      <div class="foot" id="foot"></div>
     </section>
     <form id="opts" class="panel">
       <fieldset>
@@ -173,17 +176,14 @@ function readForm(): Options {
 function scoreCard(b: Board) {
   const r = balance(b.layout, b.tiles)
   const grade = r.score >= 85 ? 'Very fair' : r.score >= 70 ? 'Fair' : r.score >= 50 ? 'Spicy' : 'Lopsided'
-  const relaxed = b.relaxed.length
-    ? `<p class="warn">Couldn't fit every rule on this board, so I dropped: ${b.relaxed.map((x) => RELAXED_LABEL[x] ?? x).join(', ')}.</p>` : ''
   scoreEl.innerHTML = `
-    <div class="meter"><div style="width:${r.score}%"></div></div>
-    <div class="stats">
-      <div><b>${r.score}</b><span>Balance · ${grade}</span></div>
-      <div><b>${r.topSpot}</b><span>Best spot (pips)</span></div>
-      <div><b>${r.spread.toFixed(1)}</b><span>Resource gap</span></div>
-      <div><b>${r.hotPairs}</b><span>Strong pairs</span></div>
-    </div>
-    <p class="seed">Seed <code>${seed}</code></p>${relaxed}`
+    <div><b>${r.score}<span class="grade">${grade}</span></b><small>Balance</small><div class="meter"><i style="width:${r.score}%"></i></div></div>
+    <div><b>${r.topSpot}</b><small>Best spot · pips</small></div>
+    <div><b>${r.spread.toFixed(1)}</b><small>Resource gap</small></div>
+    <div><b>${r.hotPairs}</b><small>Strong pairs</small></div>`
+  const relaxed = b.relaxed.length
+    ? `<span class="warn">Couldn't fit every rule here, so this board drops: ${b.relaxed.map((x) => RELAXED_LABEL[x] ?? x).join(', ')}.</span>` : '<span></span>'
+  $('#foot').innerHTML = `<span>Seed <code>${seed}</code></span>${relaxed}`
 }
 
 let revealTimers: number[] = []
@@ -249,7 +249,7 @@ $('#png').addEventListener('click', async () => {
   canvas.width = img.naturalWidth * scale
   canvas.height = img.naturalHeight * scale
   const ctx = canvas.getContext('2d')!
-  ctx.fillStyle = '#1d3b5a'
+  ctx.fillStyle = '#10202f'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
   const a = document.createElement('a')
