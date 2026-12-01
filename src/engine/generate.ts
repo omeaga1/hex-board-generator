@@ -1,7 +1,6 @@
 import { getLayout, spiralOrder } from './layout'
 import { rngFromSeed, shuffle, type Rng } from './rng'
 import type { Board, BoardSize, Harbor, HarborKind, Layout, Options, Resource, Tile } from './types'
-import { intersectionPips, resourceSpread } from './score'
 
 const rep = <T,>(v: T, n: number): T[] => Array(n).fill(v)
 
@@ -42,24 +41,70 @@ function resourceCost(layout: Layout, res: Resource[], o: Options): number {
   return cost
 }
 
-function numberCost(layout: Layout, tiles: Tile[], o: Options): number {
+const PIPS = [0, 0, 1, 2, 3, 4, 5, 0, 5, 4, 3, 2, 1]
+const RES_INDEX: Record<Resource, number> = { forest: 0, pasture: 1, fields: 2, hills: 3, mountains: 4, desert: -1 }
+
+/** Precomputed adjacency so the cost function stays fast inside the search loop. */
+interface Fast { pairs: Int16Array; spots: Int16Array[]; coastal: Uint8Array; nbrs: Int16Array[] }
+const fastCache = new WeakMap<Layout, Fast>()
+function fast(layout: Layout): Fast {
+  let f = fastCache.get(layout)
+  if (f) return f
+  const pairs: number[] = []
+  for (const h of layout.hexes) for (const n of h.neighbors) if (n > h.id) pairs.push(h.id, n)
+  f = {
+    pairs: Int16Array.from(pairs),
+    spots: [...layout.vertices.values()].filter((v) => v.hexes.length > 1).map((v) => Int16Array.from(v.hexes)),
+    coastal: Uint8Array.from(layout.hexes.map((h) => (h.coastal ? 1 : 0))),
+    nbrs: layout.hexes.map((h) => Int16Array.from(h.neighbors)),
+  }
+  fastCache.set(layout, f)
+  return f
+}
+
+function numberCost(layout: Layout, res: Resource[], nums: (number | null)[], o: Options): number {
+  const f = fast(layout)
   let cost = 0
-  for (const h of layout.hexes) {
-    const n = tiles[h.id].number
-    if (n == null) continue
-    for (const nb of h.neighbors) {
-      if (nb < h.id) continue
-      const m = tiles[nb].number
-      if (m == null) continue
-      if (o.noAdjacent68 && (n === 6 || n === 8) && (m === 6 || m === 8)) cost += 3
-      if (o.noAdjacent212 && (n === 2 || n === 12) && (m === 2 || m === 12)) cost++
-      if (o.noSameNumberAdjacent && n === m) cost++
-    }
+  for (let i = 0; i < f.pairs.length; i += 2) {
+    const n = nums[f.pairs[i]], m = nums[f.pairs[i + 1]]
+    if (n == null || m == null) continue
+    if (o.noAdjacent68 && (n === 6 || n === 8) && (m === 6 || m === 8)) cost += 3
+    if (o.noAdjacent212 && (n === 2 || n === 12) && (m === 2 || m === 12)) cost++
+    if (o.noSameNumberAdjacent && n === m) cost++
   }
   if (o.maxIntersectionPips != null) {
-    for (const v of intersectionPips(layout, tiles).values()) cost += Math.max(0, v - o.maxIntersectionPips)
+    for (const spot of f.spots) {
+      let s = 0
+      for (let k = 0; k < spot.length; k++) s += PIPS[nums[spot[k]] ?? 0]
+      if (s > o.maxIntersectionPips) cost += s - o.maxIntersectionPips
+    }
   }
-  if (o.resourceEquity) cost += Math.max(0, resourceSpread(tiles) - 1) * 4
+  if (o.resourceEquity) {
+    const sum = [0, 0, 0, 0, 0], cnt = [0, 0, 0, 0, 0]
+    for (let i = 0; i < res.length; i++) {
+      const r = RES_INDEX[res[i]]
+      if (r < 0) continue
+      sum[r] += PIPS[nums[i] ?? 0]; cnt[r]++
+    }
+    let lo = Infinity, hi = -Infinity
+    for (let r = 0; r < 5; r++) { const v = sum[r] / cnt[r]; if (v < lo) lo = v; if (v > hi) hi = v }
+    cost += Math.max(0, hi - lo - 1) * 4
+  }
+  for (let i = 0; i < res.length; i++) {
+    const n = nums[i]
+    if (n == null) continue
+    const p = PIPS[n]
+    if (o.scarce && res[i] === o.scarce) cost += Math.max(0, p - 2)
+    if (o.rich && res[i] === o.rich) cost += Math.max(0, 4 - p)
+    if (p === 5) {
+      if (o.clusterHot) {
+        let touch = false
+        for (const nb of f.nbrs[i]) if (PIPS[nums[nb] ?? 0] === 5) { touch = true; break }
+        if (!touch) cost++
+      }
+      if (o.hotNumbers !== 'anywhere' && (o.hotNumbers === 'coast') !== (f.coastal[i] === 1)) cost += 2
+    }
+  }
   return cost
 }
 
@@ -113,7 +158,10 @@ function placeHarbors(layout: Layout, o: Options, rng: Rng): Harbor[] {
 
 // Rules dropped in this order if the board can't be satisfied.
 const RELAX_ORDER: (keyof Options)[] = ['resourceEquity', 'maxIntersectionPips', 'noSameResourceAdjacent',
-  'noAdjacent212', 'noSameNumberAdjacent', 'harborNoOwnResource']
+  'noAdjacent212', 'noSameNumberAdjacent', 'harborNoOwnResource', 'clusterHot', 'hotNumbers', 'rich', 'scarce']
+
+const RELAXED_VALUE: Partial<Record<keyof Options, unknown>> = { maxIntersectionPips: null, hotNumbers: 'anywhere', rich: null, scarce: null }
+const isActive = (o: Options, k: keyof Options) => o[k] !== false && o[k] !== null && o[k] !== 'anywhere'
 
 export function generate(seed: string, options: Options): Board {
   const layout = getLayout(options.size)
@@ -124,19 +172,19 @@ export function generate(seed: string, options: Options): Board {
   const allHexes = layout.hexes.map((h) => h.id)
 
   for (;;) {
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 10; i++) {
       attempts++
       const res = repair(shuffle(TILE_SET[o.size], rng), allHexes, (r) => resourceCost(layout, r, o), rng, 3000)
       if (!res) continue
-      for (let j = 0; j < 5; j++) {
+      for (let j = 0; j < 3; j++) {
         let tiles = placeNumbers(layout, res, o, rng)
         if (o.numberMode === 'spiral' && o.size === '3-4') {
-          if (numberCost(layout, tiles, o) > 0) continue
+          if (numberCost(layout, res, tiles.map((t) => t.number), o) > 0) continue
         } else {
           // Swap number tokens between producing tiles only.
           const numbered = tiles.filter((t) => t.number != null).map((t) => t.hex)
           const nums = tiles.map((t) => t.number)
-          const fixed = repair(nums, numbered, (ns) => numberCost(layout, withNumbers(tiles, ns), o), rng, 6000)
+          const fixed = repair(nums, numbered, (ns) => numberCost(layout, res, ns, o), rng, 5000)
           if (!fixed) continue
           tiles = withNumbers(tiles, fixed)
         }
@@ -146,10 +194,10 @@ export function generate(seed: string, options: Options): Board {
         }
       }
     }
-    const next = RELAX_ORDER.find((k) => o[k] !== false && o[k] !== null)
+    const next = RELAX_ORDER.find((k) => isActive(o, k))
     if (!next) throw new Error('Could not generate a board')
     relaxed.push(next)
-    o = { ...o, [next]: next === 'maxIntersectionPips' ? null : false }
+    o = { ...o, [next]: next in RELAXED_VALUE ? RELAXED_VALUE[next] : false }
   }
 }
 

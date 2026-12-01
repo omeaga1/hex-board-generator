@@ -54,6 +54,14 @@ export interface Options {
   resourceEquity: boolean
   maxIntersectionPips: number | null
   harborNoOwnResource: boolean
+  /** this resource only gets low-probability numbers (2, 3, 11, 12) */
+  scarce: Producing | null
+  /** this resource only gets strong numbers (5, 6, 8, 9) */
+  rich: Producing | null
+  /** where 6s and 8s may go */
+  hotNumbers: 'anywhere' | 'coast' | 'inland'
+  /** wild mode: every 6 and 8 must touch another 6 or 8 */
+  clusterHot: boolean
 }
 
 export const DEFAULT_OPTIONS: Options = {
@@ -67,6 +75,10 @@ export const DEFAULT_OPTIONS: Options = {
   resourceEquity: false,
   maxIntersectionPips: null,
   harborNoOwnResource: false,
+  scarce: null,
+  rich: null,
+  hotNumbers: 'anywhere',
+  clusterHot: false,
 }
 
 export interface Board {
