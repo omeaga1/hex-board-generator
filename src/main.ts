@@ -1,8 +1,9 @@
 import './style.css'
 import { generate } from './engine/generate'
 import { randomSeed } from './engine/rng'
+import { parseHash, serializeHash } from './urlState'
 import { balance } from './engine/score'
-import { DEFAULT_OPTIONS, type Board, type Options } from './engine/types'
+import type { Board, Options } from './engine/types'
 import { CHAOS, chaosIndex, RESOURCE_NAME, SCENARIOS, scenarioId } from './presets'
 import { renderBoard } from './render'
 
@@ -16,27 +17,12 @@ interface View { heatmap: boolean; reveal: boolean }
 
 // ---- state lives in the URL so any board can be shared as a link ----
 function readUrl(): { seed: string; options: Options; view: View } {
-  const q = new URLSearchParams(location.hash.slice(1))
-  const o: Options = { ...DEFAULT_OPTIONS }
-  for (const k of Object.keys(o) as (keyof Options)[]) {
-    const v = q.get(k)
-    if (v == null) continue
-    const cur = DEFAULT_OPTIONS[k]
-    ;(o as any)[k] = typeof cur === 'boolean' ? v === '1'
-      : k === 'maxIntersectionPips' ? (v === '' ? null : Number(v))
-      : (k === 'rich' || k === 'scarce') && v === '' ? null : v
-  }
-  return { seed: q.get('seed') || randomSeed(), options: o, view: { heatmap: q.get('heat') === '1', reveal: false } }
+  const s = parseHash(location.hash)
+  return { seed: s.seed, options: s.options, view: { heatmap: s.heatmap, reveal: false } }
 }
 
 function writeUrl() {
-  const q = new URLSearchParams({ seed })
-  for (const [k, v] of Object.entries(options)) {
-    if (v === (DEFAULT_OPTIONS as any)[k]) continue
-    q.set(k, typeof v === 'boolean' ? (v ? '1' : '0') : v == null ? '' : String(v))
-  }
-  if (view.heatmap) q.set('heat', '1')
-  history.replaceState(null, '', `#${q}`)
+  history.replaceState(null, '', serializeHash({ seed, options, heatmap: view.heatmap }))
 }
 
 let { seed, options, view } = readUrl()
