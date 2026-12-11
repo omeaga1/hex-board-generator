@@ -1,11 +1,11 @@
 import './style.css'
 import { generate } from './engine/generate'
 import { randomSeed } from './engine/rng'
+import { parseHash, serializeHash } from './urlState'
 import { balance } from './engine/score'
 import type { Board, Options } from './engine/types'
 import { CHAOS, chaosIndex, RESOURCE_NAME, SCENARIOS, scenarioId } from './presets'
 import { renderBoard } from './render'
-import { parseHash, serializeHash } from './urlState'
 
 const RELAXED_LABEL: Record<string, string> = {
   resourceEquity: 'resource equity', maxIntersectionPips: 'pip cap', noSameResourceAdjacent: 'no twins',
