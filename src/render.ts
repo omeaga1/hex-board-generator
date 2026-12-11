@@ -27,7 +27,8 @@ interface Tex {
 }
 
 // Gentle relief and bright light: the color stays vivid, the texture adds richness.
-const TEX: Record<Resource | 'sea' | 'sand', Tex> = {
+export type TexKey = Resource | 'sea' | 'sand'
+export const TEX: Record<TexKey, Tex> = {
   forest: { freq: '0.12', octaves: 3, scale: 1.6, elevation: 62, tint: { freq: '0.03', color: '#1f6e33', amount: 0.45 } },
   pasture: { freq: '0.3 0.22', octaves: 3, scale: 0.9, elevation: 65, tint: { freq: '0.025', color: '#6dbb3e', amount: 0.45 } },
   fields: { freq: '0.02 0.3', octaves: 2, scale: 0.8, elevation: 66, tint: { freq: '0.03', color: '#e3a722', amount: 0.45 } },
@@ -38,9 +39,9 @@ const TEX: Record<Resource | 'sea' | 'sand', Tex> = {
   sand: { freq: '0.25', octaves: 2, scale: 0.6, elevation: 68 },
 }
 
-function textureFilter(id: string, t: Tex, seed: number): string {
+export function textureFilter(id: string, t: Tex, seed: number, stitch = false): string {
   const tint = t.tint
-    ? `<feTurbulence type="fractalNoise" baseFrequency="${t.tint.freq}" numOctaves="2" seed="${seed + 7}" result="m"/>
+    ? `<feTurbulence type="fractalNoise" baseFrequency="${t.tint.freq}" numOctaves="2" seed="${seed + 7}"${stitch ? ' stitchTiles="stitch"' : ''} result="m"/>
        <feColorMatrix in="m" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ${t.tint.amount * 2.2} 0 0 0 ${-t.tint.amount * 0.7}" result="mask"/>
        <feFlood flood-color="${t.tint.color}"/>
        <feComposite in2="mask" operator="in" result="patch"/>
@@ -52,7 +53,7 @@ function textureFilter(id: string, t: Tex, seed: number): string {
        <feComposite in="snowcap" in2="shaded" operator="atop" result="shaded2"/>`
     : `<feOffset in="shaded" result="shaded2"/>`
   return `<filter id="${id}" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
-    <feTurbulence type="fractalNoise" baseFrequency="${t.freq}" numOctaves="${t.octaves}" seed="${seed}" result="noise"/>
+    <feTurbulence type="fractalNoise" baseFrequency="${t.freq}" numOctaves="${t.octaves}" seed="${seed}"${stitch ? ' stitchTiles="stitch"' : ''} result="noise"/>
     <feColorMatrix in="noise" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 0 0 0 0" result="h"/>
     ${tint}
     <feDiffuseLighting in="h" surfaceScale="${t.scale}" diffuseConstant="1.3" lighting-color="#fff" result="light">
@@ -135,9 +136,9 @@ const ART_DEFS = `
   </symbol>
 `
 
-const DEFS = `
+const defs = () => `
 <defs>
-  ${Object.entries(TEX).map(([k, t], i) => textureFilter(`t-${k}`, t, 11 + i * 17)).join('')}
+  ${texDefs()}
   ${ART_DEFS}
   <radialGradient id="g-token" cx="42%" cy="36%" r="70%">
     <stop offset="0" stop-color="#fbf6ea"/><stop offset=".75" stop-color="#efe5cf"/><stop offset="1" stop-color="#d9caa6"/>
@@ -233,9 +234,28 @@ const RATIO: Record<HarborKind, string> = {
   any: '3:1', forest: '2:1', pasture: '2:1', fields: '2:1', hills: '2:1', mountains: '2:1',
 }
 
+/* ---- textures: pre-baked images when available (fast on phones), live SVG filters otherwise ---- */
+export const TEX_SEED = (i: number) => 11 + i * 17
+export const TEX_TILE = 256
+let baked: Partial<Record<TexKey, string>> | null = null
+export function setBakedTextures(t: Partial<Record<TexKey, string>>) { baked = t }
+
+function texDefs(): string {
+  if (baked) {
+    return Object.entries(baked).map(([k, url]) =>
+      `<pattern id="p-${k}" patternUnits="userSpaceOnUse" width="${TEX_TILE / 2}" height="${TEX_TILE / 2}"><image href="${url}" width="${TEX_TILE / 2}" height="${TEX_TILE / 2}"/></pattern>`).join('')
+  }
+  return Object.entries(TEX).map(([k, t], i) => textureFilter(`t-${k}`, t, TEX_SEED(i))).join('')
+}
+
+/** fill (and filter) attributes that paint a texture */
+function tex(k: TexKey, base: string): string {
+  return baked?.[k] ? `fill="url(#p-${k})"` : `fill="${base}" filter="url(#t-${k})"`
+}
+
 export interface RenderOpts { heatmap: boolean; facedown: boolean }
 
-const PAD = 80
+const PAD = 64
 
 export function renderBoard(b: Board, ro: RenderOpts): string {
   const { layout, tiles, harbors } = b
@@ -246,11 +266,11 @@ export function renderBoard(b: Board, ro: RenderOpts): string {
   // Ocean and beach, built from enlarged hex silhouettes so they follow the island's outline.
   const seaHex = layout.hexes.map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE * 1.7)}"/>`).join('')
   const coastal = layout.hexes.filter((h) => h.coastal)
-  sea = `<g fill="#2f8fd0" filter="url(#t-sea)">${seaHex}</g>
+  sea = `<g ${tex('sea', '#2f8fd0')}>${seaHex}</g>
     <g fill="#56d0d6" fill-opacity=".6" filter="url(#shallows)">${coastal.map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE * 1.32)}"/>`).join('')}</g>
     <clipPath id="seaClip">${seaHex}</clipPath>
     <rect x="${-PAD}" y="${-PAD}" width="${layout.width + 2 * PAD}" height="${layout.height + 2 * PAD}" fill="url(#g-deep)" clip-path="url(#seaClip)"/>`
-  sand = `<g fill="#f1dca2" filter="url(#t-sand)">${layout.hexes.filter((h) => h.coastal)
+  sand = `<g ${tex('sand', '#f1dca2')}>${layout.hexes.filter((h) => h.coastal)
     .map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE * 1.09)}"/>`).join('')}</g>`
   const surf = `<g fill="none" stroke="#e9f1f2" stroke-opacity=".35" stroke-width="2.5">${layout.hexes.filter((h) => h.coastal)
     .map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE * 1.15)}"/>`).join('')}</g>`
@@ -260,7 +280,7 @@ export function renderBoard(b: Board, ro: RenderOpts): string {
     const pts = hexPoints(h.x, h.y, HEX_SIZE - 0.5)
     land += `<g class="tile" style="animation-delay:${i * 22}ms">
       <clipPath id="c${h.id}"><polygon points="${pts}"/></clipPath>
-      <polygon points="${pts}" fill="${BASE[t.resource]}" filter="url(#t-${t.resource})"/>
+      <polygon points="${pts}" ${tex(t.resource, BASE[t.resource])}/>
       <g clip-path="url(#c${h.id})">${scene(t.resource, h.x, h.y, h.id + tiles.length * 31, `c${h.id}`)}</g>
       <polygon points="${pts}" fill="#000" filter="url(#inner)"/>
       <polygon points="${pts}" fill="#000" filter="url(#bevel)" style="mix-blend-mode:screen" opacity=".9"/>
@@ -306,7 +326,7 @@ export function renderBoard(b: Board, ro: RenderOpts): string {
     }
     const swatch = hb.kind === 'any'
       ? `<circle cx="${px}" cy="${py - 4}" r="7.5" fill="none" stroke="#c8a96a" stroke-width="1"/><path d="M${px} ${py - 11}v14M${px - 7} ${py - 4}h14" stroke="#c8a96a" stroke-width=".8"/>`
-      : `<circle cx="${px}" cy="${py - 4}" r="8" fill="${BASE[hb.kind]}" filter="url(#t-${hb.kind})"/><circle cx="${px}" cy="${py - 4}" r="8" fill="none" stroke="#efe6cf" stroke-opacity=".7" stroke-width=".8"/>`
+      : `<circle cx="${px}" cy="${py - 4}" r="8" ${tex(hb.kind, BASE[hb.kind])}/><circle cx="${px}" cy="${py - 4}" r="8" fill="none" stroke="#efe6cf" stroke-opacity=".7" stroke-width=".8"/>`
     ports += `<g filter="url(#shadow)"><circle cx="${px}" cy="${py}" r="16.5" fill="#1b2330" stroke="#c8a96a" stroke-width="1.2"/></g>
       ${swatch}
       <text x="${px}" y="${py + 11.5}" text-anchor="middle" font-size="7.5" font-weight="600" letter-spacing=".5" fill="#efe6cf" class="ui">${RATIO[hb.kind]}</text>`
@@ -326,7 +346,7 @@ export function renderBoard(b: Board, ro: RenderOpts): string {
   const vb = `${-PAD} ${-PAD} ${layout.width + 2 * PAD} ${layout.height + 2 * PAD}`
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" role="img" aria-label="Generated board" class="${ro.facedown ? 'facedown' : ''}">
     <style>.num{font-family:'Cormorant Garamond',Georgia,serif;font-feature-settings:'lnum' 1;font-variant-numeric:lining-nums}.ui{font-family:Inter,system-ui,sans-serif}</style>
-    ${DEFS}${sea}${surf}${sand}<g>${ports}</g>
+    ${defs()}${sea}${surf}${sand}<g>${ports}</g>
     <g filter="url(#landShadow)">${layout.hexes.map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE)}"/>`).join('')}</g><g>${land}</g><g>${tokens}</g><g class="heat">${heat}</g>
   </svg>`
 }

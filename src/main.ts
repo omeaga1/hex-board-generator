@@ -6,6 +6,7 @@ import { balance } from './engine/score'
 import type { Board, Options } from './engine/types'
 import { CHAOS, chaosIndex, RESOURCE_NAME, SCENARIOS, scenarioId } from './presets'
 import { renderBoard } from './render'
+import { bakeTextures } from './textures'
 
 const RELAXED_LABEL: Record<string, string> = {
   resourceEquity: 'resource equity', maxIntersectionPips: 'pip cap', noSameResourceAdjacent: 'no twins',
@@ -48,10 +49,16 @@ app.innerHTML = `
         <span class="spacer"></span>
         <span class="kbd">Press <b>Space</b> to reroll</span>
       </div>
+      <p class="swipe-hint">Swipe the board sideways for a new one</p>
       <div id="score"></div>
       <div class="foot" id="foot"></div>
     </section>
-    <form id="opts" class="panel">
+    <form id="opts" class="panel" aria-label="Board options">
+      <div class="sheet-head">
+        <span class="grab" aria-hidden="true"></span>
+        <h2>Options</h2>
+        <button type="button" id="closeSheet" class="ghost">Done</button>
+      </div>
       <fieldset>
         <legend>Players</legend>
         <div class="seg">
@@ -106,8 +113,20 @@ app.innerHTML = `
           <label><input type="checkbox" name="harborNoOwnResource"> 2:1 harbor never on its own resource</label>
         </fieldset>
       </details>
+      <div class="sheet-actions">
+        <button type="button" id="png2">Save image</button>
+        <button type="button" id="print2">Print</button>
+      </div>
     </form>
   </div>
+  <div id="backdrop" hidden></div>
+  <nav class="mbar" aria-label="Board actions">
+    <button type="button" id="openSheet" aria-controls="opts" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Options</button>
+    <button type="button" id="roll2" class="primary">New board</button>
+    <button type="button" id="share2">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 12v7h14v-7"/></svg>Share</button>
+  </nav>
   <footer>Unofficial fan tool. Not affiliated with or endorsed by any game publisher.</footer>
 `
 
@@ -218,14 +237,27 @@ chaos.addEventListener('input', () => {
   $('#chaosBlurb').textContent = c.blurb
 })
 
-$('#roll').addEventListener('click', () => { seed = randomSeed(); draw() })
-$('#share').addEventListener('click', async (e) => {
-  const btn = e.currentTarget as HTMLButtonElement
+function reroll() {
+  seed = randomSeed()
+  draw()
+  if ('vibrate' in navigator && matchMedia('(pointer: coarse)').matches) navigator.vibrate?.(8)
+}
+
+async function copyLink(btn: HTMLButtonElement) {
+  const label = btn.innerHTML
   try { await navigator.clipboard.writeText(location.href); btn.textContent = 'Copied!' } catch { btn.textContent = 'Copy failed' }
-  setTimeout(() => (btn.textContent = 'Copy link'), 1500)
-})
-$('#print').addEventListener('click', () => window.print())
-$('#png').addEventListener('click', async () => {
+  setTimeout(() => (btn.innerHTML = label), 1500)
+}
+
+/** On phones, open the system share sheet; elsewhere, copy the link. */
+async function share(btn: HTMLButtonElement) {
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    try { await navigator.share({ title: 'Hex board', text: `Board ${seed}`, url: location.href }); return } catch { /* cancelled */ return }
+  }
+  copyLink(btn)
+}
+
+async function savePng() {
   const svgText = renderBoard(board, { heatmap: view.heatmap, facedown: false })
   const img = new Image()
   img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgText)
@@ -238,11 +270,77 @@ $('#png').addEventListener('click', async () => {
   ctx.fillStyle = '#10202f'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+  const name = `board-${options.size}-${seed}.png`
+  // Phones: hand the image to the share sheet so it can go straight to Photos or a chat.
+  const blob: Blob | null = await new Promise((r) => canvas.toBlob(r, 'image/png'))
+  if (blob && navigator.canShare && matchMedia('(pointer: coarse)').matches) {
+    const file = new File([blob], name, { type: 'image/png' })
+    if (navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: 'Hex board' }); return } catch { return }
+    }
+  }
   const a = document.createElement('a')
-  a.download = `board-${options.size}-${seed}.png`
-  a.href = canvas.toDataURL('image/png')
+  a.download = name
+  a.href = blob ? URL.createObjectURL(blob) : canvas.toDataURL('image/png')
   a.click()
-})
+}
+
+// ---- options sheet (phones) ----
+const backdrop = $('#backdrop')
+const openBtn = $<HTMLButtonElement>('#openSheet')
+function setSheet(open: boolean) {
+  form.classList.toggle('open', open)
+  backdrop.hidden = !open
+  openBtn.setAttribute('aria-expanded', String(open))
+  document.body.classList.toggle('sheet-open', open)
+  if (open) form.scrollTop = 0
+}
+openBtn.addEventListener('click', () => setSheet(true))
+$('#closeSheet').addEventListener('click', () => setSheet(false))
+backdrop.addEventListener('click', () => setSheet(false))
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setSheet(false) })
+// drag the sheet's handle down to dismiss
+{
+  let y0: number | null = null
+  const head = form.querySelector<HTMLElement>('.sheet-head')!
+  head.addEventListener('touchstart', (e) => { y0 = e.touches[0].clientY }, { passive: true })
+  head.addEventListener('touchmove', (e) => {
+    if (y0 == null) return
+    const dy = Math.max(0, e.touches[0].clientY - y0)
+    form.style.transform = `translateY(${dy}px)`
+  }, { passive: true })
+  head.addEventListener('touchend', (e) => {
+    if (y0 == null) return
+    const dy = e.changedTouches[0].clientY - y0
+    form.style.transform = ''
+    y0 = null
+    if (dy > 80) setSheet(false)
+  })
+}
+
+// ---- swipe the board sideways for a new one ----
+{
+  let x0 = 0, y0 = 0, t0 = 0
+  boardEl.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now() }, { passive: true })
+  boardEl.addEventListener('touchend', (e) => {
+    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && Date.now() - t0 < 600) {
+      boardEl.classList.remove('swipe-l', 'swipe-r')
+      void boardEl.offsetWidth
+      boardEl.classList.add(dx < 0 ? 'swipe-l' : 'swipe-r')
+      reroll()
+    }
+  }, { passive: true })
+}
+
+$('#roll').addEventListener('click', reroll)
+$('#roll2').addEventListener('click', reroll)
+$('#share').addEventListener('click', (e) => copyLink(e.currentTarget as HTMLButtonElement))
+$('#share2').addEventListener('click', (e) => share(e.currentTarget as HTMLButtonElement))
+$('#print').addEventListener('click', () => window.print())
+$('#print2').addEventListener('click', () => { setSheet(false); setTimeout(() => window.print(), 250) })
+$('#png').addEventListener('click', savePng)
+$('#png2').addEventListener('click', savePng)
 window.addEventListener('hashchange', () => {
   const next = readUrl()
   if (next.seed === seed && JSON.stringify(next.options) === JSON.stringify(options)) return
@@ -251,9 +349,10 @@ window.addEventListener('hashchange', () => {
 })
 document.addEventListener('keydown', (e) => {
   if (e.key === ' ' && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLButtonElement)) {
-    e.preventDefault(); seed = randomSeed(); draw()
+    e.preventDefault(); reroll()
   }
 })
 
 syncForm()
-draw()
+// Bake terrain textures once (fast boards on phones), then draw. Never wait more than ~1.2s.
+Promise.race([bakeTextures(), new Promise((r) => setTimeout(r, 1200))]).then(() => draw())
