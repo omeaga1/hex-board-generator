@@ -1,79 +1,259 @@
 import './style.css'
+import { generate } from './engine/generate'
+import { randomSeed } from './engine/rng'
+import { parseHash, serializeHash } from './urlState'
+import { balance } from './engine/score'
+import type { Board, Options } from './engine/types'
+import { CHAOS, chaosIndex, RESOURCE_NAME, SCENARIOS, scenarioId } from './presets'
+import { renderBoard } from './render'
 
-type Resource = 'forest' | 'pasture' | 'fields' | 'hills' | 'mountains' | 'desert'
-
-// Original flat palette, chosen to match the familiar color conventions at the table.
-const COLORS: Record<Resource, string> = {
-  forest: '#2f6b3a',
-  pasture: '#9ccc65',
-  fields: '#e8c547',
-  hills: '#c8643b',
-  mountains: '#8a8f98',
-  desert: '#e3d3a4',
+const RELAXED_LABEL: Record<string, string> = {
+  resourceEquity: 'resource equity', maxIntersectionPips: 'pip cap', noSameResourceAdjacent: 'no twins',
+  noAdjacent212: 'no 2/12 neighbors', noSameNumberAdjacent: 'no matching neighbors', harborNoOwnResource: 'harbor rule',
+  clusterHot: 'hot clusters', hotNumbers: '6/8 placement', rich: 'rich resource', scarce: 'scarce resource',
 }
 
-// Base game, 3–4 players: 19 land hexes in rows of 3-4-5-4-3.
-const ROWS = [3, 4, 5, 4, 3]
-const TILES: Resource[] = [
-  ...Array(4).fill('forest'), ...Array(4).fill('pasture'), ...Array(4).fill('fields'),
-  ...Array(3).fill('hills'), ...Array(3).fill('mountains'), 'desert',
-]
-const NUMBERS = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12]
+interface View { heatmap: boolean; reveal: boolean }
 
-function shuffle<T>(arr: T[]): T[] {
-  const a = [...arr]
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]]
-  }
-  return a
+// ---- state lives in the URL so any board can be shared as a link ----
+function readUrl(): { seed: string; options: Options; view: View } {
+  const s = parseHash(location.hash)
+  return { seed: s.seed, options: s.options, view: { heatmap: s.heatmap, reveal: false } }
 }
 
-const pips = (n: number) => 6 - Math.abs(7 - n)
-
-function render(): string {
-  const tiles = shuffle(TILES)
-  const nums = shuffle(NUMBERS)
-  const size = 50
-  const w = Math.sqrt(3) * size
-  const h = 1.5 * size
-  let out = ''
-  let t = 0
-  ROWS.forEach((count, r) => {
-    const offset = (5 - count) * (w / 2)
-    for (let c = 0; c < count; c++) {
-      const cx = offset + c * w + w / 2 + 20
-      const cy = r * h + size + 20
-      const res = tiles[t++]
-      const points = Array.from({ length: 6 }, (_, i) => {
-        const a = (Math.PI / 180) * (60 * i - 30)
-        return `${cx + size * Math.cos(a)},${cy + size * Math.sin(a)}`
-      }).join(' ')
-      out += `<polygon points="${points}" fill="${COLORS[res]}" stroke="#f6efe0" stroke-width="3"/>`
-      if (res !== 'desert') {
-        const n = nums.pop()!
-        const hot = n === 6 || n === 8
-        out += `<circle cx="${cx}" cy="${cy}" r="17" fill="#f8f1e0" stroke="#5a4a32" stroke-width="1"/>`
-        out += `<text x="${cx}" y="${cy + 3}" text-anchor="middle" font-size="16" font-weight="700" fill="${hot ? '#c0392b' : '#2b2b2b'}">${n}</text>`
-        const p = pips(n)
-        for (let i = 0; i < p; i++) {
-          out += `<circle cx="${cx + (i - (p - 1) / 2) * 4}" cy="${cy + 11}" r="1.4" fill="${hot ? '#c0392b' : '#2b2b2b'}"/>`
-        }
-      }
-    }
-  })
-  const vbW = 5 * w + 40
-  const vbH = 4 * h + 2 * size + 40
-  return `<svg viewBox="0 0 ${vbW} ${vbH}" role="img" aria-label="Generated board">${out}</svg>`
+function writeUrl() {
+  history.replaceState(null, '', serializeHash({ seed, options, heatmap: view.heatmap }))
 }
+
+let { seed, options, view } = readUrl()
+let board: Board
+
+const opt = (v: string, label: string) => `<option value="${v}">${label}</option>`
+const resourceOpts = opt('', 'Off') + Object.entries(RESOURCE_NAME).map(([k, v]) => opt(k, v)).join('')
 
 const app = document.querySelector<HTMLDivElement>('#app')!
 app.innerHTML = `
-  <header><h1>Hex Board Generator</h1><p>Base game, 3–4 players. Early preview.</p></header>
-  <main id="board"></main>
-  <button id="roll">New board</button>
+  <header>
+    <h1>Hex Board <span>Generator</span></h1>
+    <p>Balanced, shareable boards for the base game · 3–4 and 5–6 players</p>
+  </header>
+  <div class="layout">
+    <section class="stage">
+      <div id="board" aria-live="polite"></div>
+      <div class="bar">
+        <button id="roll" class="primary">New board</button>
+        <button id="share">Copy link</button>
+        <button id="png">Save image</button>
+        <button id="print">Print</button>
+        <span class="spacer"></span>
+        <span class="kbd">Press <b>Space</b> to reroll</span>
+      </div>
+      <div id="score"></div>
+      <div class="foot" id="foot"></div>
+    </section>
+    <form id="opts" class="panel">
+      <fieldset>
+        <legend>Players</legend>
+        <div class="seg">
+          <label><input type="radio" name="size" value="3-4"><span>3–4</span></label>
+          <label><input type="radio" name="size" value="5-6"><span>5–6</span></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Chaos <output id="chaosLabel"></output></legend>
+        <input type="range" id="chaos" min="0" max="${CHAOS.length - 1}" step="1">
+        <div class="ends"><span>Fair</span><span>Wild</span></div>
+        <p class="hint" id="chaosBlurb"></p>
+      </fieldset>
+      <fieldset>
+        <legend>Scenario</legend>
+        <select id="scenario">${SCENARIOS.map((s) => opt(s.id, s.label)).join('')}${opt('custom', 'Custom')}</select>
+        <p class="hint" id="scenarioBlurb"></p>
+      </fieldset>
+      <fieldset>
+        <legend>View</legend>
+        <label class="switch"><input type="checkbox" id="heat"><span>Hot-spot heatmap</span></label>
+        <label class="switch"><input type="checkbox" id="reveal"><span>Dramatic reveal</span></label>
+      </fieldset>
+      <details>
+        <summary>Fine-tune rules</summary>
+        <fieldset>
+          <legend>Numbers</legend>
+          <div class="seg">
+            <label><input type="radio" name="numberMode" value="random"><span>Random</span></label>
+            <label><input type="radio" name="numberMode" value="spiral"><span>Spiral (3–4)</span></label>
+          </div>
+          <label><input type="checkbox" name="noAdjacent68"> No 6/8 neighbors</label>
+          <label><input type="checkbox" name="noSameNumberAdjacent"> No matching neighbors</label>
+          <label><input type="checkbox" name="noAdjacent212"> No 2/12 neighbors</label>
+          <label><input type="checkbox" name="clusterHot"> Hot clusters (6/8 must touch)</label>
+          <label>Pip cap per spot
+            <select name="maxIntersectionPips">${opt('', 'Off')}${opt('12', '12')}${opt('11', '11')}${opt('10', '10')}</select></label>
+          <label>6s and 8s go
+            <select name="hotNumbers">${opt('anywhere', 'Anywhere')}${opt('coast', 'On the coast')}${opt('inland', 'Inland (5–6)')}</select></label>
+        </fieldset>
+        <fieldset>
+          <legend>Tiles</legend>
+          <label>Desert
+            <select name="desert">${opt('random', 'Anywhere')}${opt('center', 'Center')}${opt('edge', 'Coast')}</select></label>
+          <label><input type="checkbox" name="noSameResourceAdjacent"> No twins</label>
+          <label><input type="checkbox" name="resourceEquity"> Resource equity</label>
+          <label>Scarce resource <select name="scarce">${resourceOpts}</select></label>
+          <label>Rich resource <select name="rich">${resourceOpts}</select></label>
+        </fieldset>
+        <fieldset>
+          <legend>Harbors</legend>
+          <label><input type="checkbox" name="harborNoOwnResource"> 2:1 harbor never on its own resource</label>
+        </fieldset>
+      </details>
+    </form>
+  </div>
+  <footer>Unofficial fan tool. Not affiliated with or endorsed by any game publisher.</footer>
 `
-const board = document.querySelector<HTMLElement>('#board')!
-const draw = () => { board.innerHTML = render() }
-document.querySelector('#roll')!.addEventListener('click', draw)
+
+const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!
+const form = $<HTMLFormElement>('#opts')
+const boardEl = $('#board')
+const scoreEl = $('#score')
+const chaos = $<HTMLInputElement>('#chaos')
+const scenario = $<HTMLSelectElement>('#scenario')
+
+function syncForm() {
+  for (const [k, v] of Object.entries(options)) {
+    form.querySelectorAll<HTMLInputElement | HTMLSelectElement>(`[name="${k}"]`).forEach((el) => {
+      if (el instanceof HTMLInputElement && el.type === 'checkbox') el.checked = Boolean(v)
+      else if (el instanceof HTMLInputElement && el.type === 'radio') el.checked = el.value === v
+      else el.value = v == null ? '' : String(v)
+    })
+  }
+  const ci = chaosIndex(options)
+  chaos.value = String(ci < 0 ? 2 : ci)
+  chaos.classList.toggle('custom', ci < 0)
+  $('#chaosLabel').textContent = ci < 0 ? 'Custom' : CHAOS[ci].label
+  $('#chaosBlurb').textContent = ci < 0 ? 'You have fine-tuned the rules by hand.' : CHAOS[ci].blurb
+  const sid = scenarioId(options)
+  scenario.value = sid
+  $('#scenarioBlurb').textContent = SCENARIOS.find((s) => s.id === sid)?.blurb ?? 'Fine-tuned by hand.'
+  $<HTMLInputElement>('#heat').checked = view.heatmap
+  $<HTMLInputElement>('#reveal').checked = view.reveal
+}
+
+function readForm(): Options {
+  const fd = new FormData(form)
+  const s = (k: string) => fd.get(k) as string
+  return {
+    size: s('size') as Options['size'],
+    numberMode: s('numberMode') as Options['numberMode'],
+    desert: s('desert') as Options['desert'],
+    noAdjacent68: fd.has('noAdjacent68'),
+    noAdjacent212: fd.has('noAdjacent212'),
+    noSameNumberAdjacent: fd.has('noSameNumberAdjacent'),
+    noSameResourceAdjacent: fd.has('noSameResourceAdjacent'),
+    resourceEquity: fd.has('resourceEquity'),
+    maxIntersectionPips: s('maxIntersectionPips') ? Number(s('maxIntersectionPips')) : null,
+    harborNoOwnResource: fd.has('harborNoOwnResource'),
+    clusterHot: fd.has('clusterHot'),
+    hotNumbers: s('hotNumbers') as Options['hotNumbers'],
+    scarce: (s('scarce') || null) as Options['scarce'],
+    rich: (s('rich') || null) as Options['rich'],
+  }
+}
+
+function scoreCard(b: Board) {
+  const r = balance(b.layout, b.tiles)
+  const grade = r.score >= 85 ? 'Very fair' : r.score >= 70 ? 'Fair' : r.score >= 50 ? 'Spicy' : 'Lopsided'
+  scoreEl.innerHTML = `
+    <div><b>${r.score}<span class="grade">${grade}</span></b><small>Balance</small><div class="meter"><i style="width:${r.score}%"></i></div></div>
+    <div><b>${r.topSpot}</b><small>Best spot · pips</small></div>
+    <div><b>${r.spread.toFixed(1)}</b><small>Resource gap</small></div>
+    <div><b>${r.hotPairs}</b><small>Strong pairs</small></div>`
+  const relaxed = b.relaxed.length
+    ? `<span class="warn">Couldn't fit every rule here, so this board drops: ${b.relaxed.map((x) => RELAXED_LABEL[x] ?? x).join(', ')}.</span>` : '<span></span>'
+  $('#foot').innerHTML = `<span>Seed <code>${seed}</code></span>${relaxed}`
+}
+
+let revealTimers: number[] = []
+function draw(animate = true) {
+  revealTimers.forEach(clearTimeout)
+  revealTimers = []
+  board = generate(seed, options)
+  boardEl.innerHTML = renderBoard(board, { heatmap: view.heatmap, facedown: view.reveal && animate })
+  const svg = boardEl.querySelector('svg')!
+  if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) svg.classList.add('animate')
+  if (view.reveal && animate) dramaticReveal(svg)
+  scoreCard(board)
+  writeUrl()
+}
+
+/** Flip the tiles one at a time in random order, then drop the number tokens. */
+function dramaticReveal(svg: SVGSVGElement) {
+  const tiles = [...svg.querySelectorAll<SVGGElement>('.tile')]
+  const order = tiles.map((_, i) => i).sort(() => Math.random() - 0.5)
+  order.forEach((idx, k) => revealTimers.push(window.setTimeout(() => tiles[idx].classList.add('flipped'), 500 + k * 180)))
+  revealTimers.push(window.setTimeout(() => svg.classList.add('tokens-in'), 700 + order.length * 180))
+}
+
+form.addEventListener('change', (e) => {
+  const id = (e.target as HTMLElement).id
+  if (id === 'chaos') {
+    options = { ...options, ...CHAOS[Number(chaos.value)].rules }
+  } else if (id === 'scenario') {
+    const sc = SCENARIOS.find((s) => s.id === scenario.value)
+    if (sc) options = { ...options, ...sc.set }
+  } else if (id === 'heat') {
+    view.heatmap = $<HTMLInputElement>('#heat').checked
+    syncForm(); draw(false); return
+  } else if (id === 'reveal') {
+    view.reveal = $<HTMLInputElement>('#reveal').checked
+    syncForm(); if (view.reveal) draw(); return
+  } else {
+    options = readForm()
+  }
+  syncForm()
+  draw()
+})
+chaos.addEventListener('input', () => {
+  const c = CHAOS[Number(chaos.value)]
+  $('#chaosLabel').textContent = c.label
+  $('#chaosBlurb').textContent = c.blurb
+})
+
+$('#roll').addEventListener('click', () => { seed = randomSeed(); draw() })
+$('#share').addEventListener('click', async (e) => {
+  const btn = e.currentTarget as HTMLButtonElement
+  try { await navigator.clipboard.writeText(location.href); btn.textContent = 'Copied!' } catch { btn.textContent = 'Copy failed' }
+  setTimeout(() => (btn.textContent = 'Copy link'), 1500)
+})
+$('#print').addEventListener('click', () => window.print())
+$('#png').addEventListener('click', async () => {
+  const svgText = renderBoard(board, { heatmap: view.heatmap, facedown: false })
+  const img = new Image()
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgText)
+  await img.decode()
+  const scale = 2400 / img.naturalWidth
+  const canvas = document.createElement('canvas')
+  canvas.width = img.naturalWidth * scale
+  canvas.height = img.naturalHeight * scale
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#10202f'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+  const a = document.createElement('a')
+  a.download = `board-${options.size}-${seed}.png`
+  a.href = canvas.toDataURL('image/png')
+  a.click()
+})
+window.addEventListener('hashchange', () => {
+  const next = readUrl()
+  if (next.seed === seed && JSON.stringify(next.options) === JSON.stringify(options)) return
+  ;({ seed, options } = next)
+  syncForm(); draw()
+})
+document.addEventListener('keydown', (e) => {
+  if (e.key === ' ' && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLButtonElement)) {
+    e.preventDefault(); seed = randomSeed(); draw()
+  }
+})
+
+syncForm()
 draw()
