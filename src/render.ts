@@ -1,21 +1,15 @@
 import { HEX_SIZE } from './engine/layout'
 import { pips, rankSpots } from './engine/score'
 import type { Board, HarborKind, Resource } from './engine/types'
+import { BASE, emblem, hexRng, paintTile, terrainDefs } from './art'
+import type { ArtSlot, CustomArt } from './customArt'
+
+export { BASE }
 
 /*
- * Original, procedurally generated terrain: every texture is SVG noise + lighting,
- * so each tile looks like a patch of aerial landscape and no two tiles are identical.
- * Colors follow the familiar table conventions so the screen matches the physical pieces.
+ * Board renderer. Each tile is a fine noise texture (baked once at startup on fast paths) under the
+ * hand-painted landscape from ./art, or the player's own image when they've loaded one.
  */
-
-export const BASE: Record<Resource, string> = {
-  forest: '#2f8f45',
-  pasture: '#93d35a',
-  fields: '#f3c23c',
-  hills: '#e2683b',
-  mountains: '#9aa6b4',
-  desert: '#efd9a0',
-}
 
 interface Tex {
   freq: string // turbulence base frequency (x y)
@@ -65,175 +59,6 @@ export function textureFilter(id: string, t: Tex, seed: number, stitch = false):
   </filter>`
 }
 
-/* ---------- detailed illustrations (original), shaded with gradients ---------- */
-const ART_DEFS = `
-  <radialGradient id="a-crown" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#6fd46a"/><stop offset=".55" stop-color="#2f9a45"/><stop offset="1" stop-color="#176b2f"/></radialGradient>
-  <radialGradient id="a-crown2" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#58c25e"/><stop offset=".55" stop-color="#23803a"/><stop offset="1" stop-color="#0f5525"/></radialGradient>
-  <linearGradient id="a-pine" x1="0" x2="1"><stop offset="0" stop-color="#3fae55"/><stop offset=".5" stop-color="#23853b"/><stop offset=".5" stop-color="#196a2e"/><stop offset="1" stop-color="#145a27"/></linearGradient>
-  <radialGradient id="a-wool" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#f1eee6"/><stop offset="1" stop-color="#cfc9bb"/></radialGradient>
-  <linearGradient id="a-wheat" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff0a8"/><stop offset=".6" stop-color="#f0b92e"/><stop offset="1" stop-color="#c98a14"/></linearGradient>
-  <linearGradient id="a-brick" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#f29066"/><stop offset="1" stop-color="#b5431f"/></linearGradient>
-  <linearGradient id="a-clay" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#c85a31"/><stop offset="1" stop-color="#8e3418"/></linearGradient>
-  <linearGradient id="a-rockL" x1="0" x2="1"><stop offset="0" stop-color="#d4dbe3"/><stop offset="1" stop-color="#a6b0bc"/></linearGradient>
-  <linearGradient id="a-rockD" x1="0" x2="1"><stop offset="0" stop-color="#7a8593"/><stop offset="1" stop-color="#5d6773"/></linearGradient>
-  <linearGradient id="a-dune" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fbeac0"/><stop offset="1" stop-color="#e2c27c"/></linearGradient>
-
-  <symbol id="d-tree" viewBox="-10 -14 20 24" overflow="visible">
-    <ellipse cx="2.5" cy="8" rx="7" ry="2.4" fill="#000" opacity=".22"/>
-    <rect x="-1.1" y="2" width="2.2" height="6" rx=".8" fill="#6b4423"/>
-    <circle cx="0" cy="-3" r="7" fill="url(#a-crown)"/>
-    <circle cx="-3.2" cy="-1" r="4.2" fill="url(#a-crown2)" opacity=".9"/>
-    <circle cx="-2" cy="-6" r="2" fill="#9be38f" opacity=".45"/>
-  </symbol>
-  <symbol id="d-pine" viewBox="-8 -16 16 26" overflow="visible">
-    <ellipse cx="2.5" cy="8.5" rx="6" ry="2" fill="#000" opacity=".22"/>
-    <rect x="-1" y="4" width="2" height="5" fill="#5c3a1c"/>
-    <path d="M0-15 6.5-3H3.5L8 5H-8L-3.5-3H-6.5Z" fill="url(#a-pine)"/>
-  </symbol>
-  <symbol id="d-sheep" viewBox="-10 -8 20 16" overflow="visible">
-    <ellipse cx="1" cy="6.2" rx="8" ry="2" fill="#000" opacity=".2"/>
-    <path d="M-5 3v3.5M-2 3.5v3.3M2.5 3.5v3.3M5 3v3.5" stroke="#3a332c" stroke-width="1.3" stroke-linecap="round"/>
-    <g fill="url(#a-wool)"><circle cx="-4.5" cy="-.5" r="3.6"/><circle cx="-1" cy="-2" r="3.8"/><circle cx="2.8" cy="-1" r="3.6"/><circle cx="-2.5" cy="1.8" r="3.4"/><circle cx="1.8" cy="1.8" r="3.4"/></g>
-    <ellipse cx="7" cy="-.8" rx="2.6" ry="2.1" fill="#3a332c"/><ellipse cx="6.4" cy="-2.6" rx="1" ry=".6" fill="#3a332c"/>
-  </symbol>
-  <symbol id="d-sheaf" viewBox="-7 -12 14 22" overflow="visible">
-    <ellipse cx="1.5" cy="8.5" rx="5.5" ry="1.8" fill="#000" opacity=".2"/>
-    <path d="M-4 8 0-4 4 8M-2 8 0-4 2 8M0 8V-4" stroke="#b98219" stroke-width=".9" fill="none"/>
-    <path d="M-4.5 1.2h9" stroke="#8a5d0f" stroke-width="1.4"/>
-    <g fill="url(#a-wheat)">${[-11, -8, -5].map((y) => `<ellipse cx="-1.8" cy="${y}" rx="1.5" ry="2.6" transform="rotate(-28 -1.8 ${y})"/><ellipse cx="1.8" cy="${y}" rx="1.5" ry="2.6" transform="rotate(28 1.8 ${y})"/>`).join('')}<ellipse cx="0" cy="-12.8" rx="1.3" ry="2.4"/></g>
-  </symbol>
-  <symbol id="d-bricks" viewBox="-10 -8 20 16" overflow="visible">
-    <ellipse cx="1.5" cy="6.5" rx="9" ry="2" fill="#000" opacity=".22"/>
-    <g fill="url(#a-brick)" stroke="#7d2c12" stroke-width=".5">
-      <rect x="-8" y="1.5" width="5.2" height="3.2" rx=".4"/><rect x="-2.6" y="1.5" width="5.2" height="3.2" rx=".4"/><rect x="2.8" y="1.5" width="5.2" height="3.2" rx=".4"/>
-      <rect x="-5.4" y="-1.9" width="5.2" height="3.2" rx=".4"/><rect x="0" y="-1.9" width="5.2" height="3.2" rx=".4"/>
-      <rect x="-2.6" y="-5.3" width="5.2" height="3.2" rx=".4"/>
-    </g>
-  </symbol>
-  <symbol id="d-claypit" viewBox="-12 -7 24 14" overflow="visible">
-    <ellipse cx="0" cy="1" rx="11" ry="5.5" fill="url(#a-clay)"/>
-    <ellipse cx="0" cy="2" rx="7.5" ry="3.4" fill="#7a2c12"/>
-    <path d="M-11 1q11-9 22 0" stroke="#f0a27e" stroke-width=".8" fill="none" opacity=".7"/>
-  </symbol>
-  <symbol id="d-peak" viewBox="-14 -14 28 24" overflow="visible">
-    <ellipse cx="2" cy="9" rx="13" ry="2.4" fill="#000" opacity=".18"/>
-    <path d="M-13 9-1-12 12 9Z" fill="url(#a-rockL)"/>
-    <path d="M-1-12 12 9H2L-1-2Z" fill="url(#a-rockD)"/>
-    <path d="M-1-12-5.3-4.8-3-5.8-1.4-3.6.4-5.6 2.4-4.4Z" fill="#fff"/>
-  </symbol>
-  <symbol id="d-boulder" viewBox="-6 -5 12 10" overflow="visible">
-    <ellipse cx="1" cy="3.6" rx="5.5" ry="1.4" fill="#000" opacity=".2"/>
-    <path d="M-5 3-3.5-2.5 0-4 4-2 5 3Z" fill="url(#a-rockL)"/><path d="M0-4 4-2 5 3H1Z" fill="url(#a-rockD)"/>
-  </symbol>
-  <symbol id="d-dune" viewBox="-14 -6 28 10" overflow="visible">
-    <path d="M-14 4Q-5-6 4 1Q9-2 14 4Z" fill="url(#a-dune)"/>
-    <path d="M-5-3.6Q0-.5 4 1" stroke="#d1ab5f" stroke-width=".8" fill="none"/>
-  </symbol>
-  <symbol id="d-cactus" viewBox="-6 -10 12 18" overflow="visible">
-    <ellipse cx="1.5" cy="7.5" rx="4.5" ry="1.3" fill="#000" opacity=".2"/>
-    <path d="M0 7V-8M0 0H-3.5V-4M0 2H3.5V-2.5" stroke="#3f9a4a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-    <path d="M-.6 6V-7.5" stroke="#7fd07a" stroke-width=".7" stroke-linecap="round"/>
-  </symbol>
-`
-
-const defs = () => `
-<defs>
-  ${texDefs()}
-  ${ART_DEFS}
-  <radialGradient id="g-token" cx="42%" cy="36%" r="70%">
-    <stop offset="0" stop-color="#fbf6ea"/><stop offset=".75" stop-color="#efe5cf"/><stop offset="1" stop-color="#d9caa6"/>
-  </radialGradient>
-  <radialGradient id="g-vignette" cx="50%" cy="50%" r="55%">
-    <stop offset=".7" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".18"/>
-  </radialGradient>
-  <filter id="bevel" x="-5%" y="-5%" width="110%" height="110%">
-    <feGaussianBlur in="SourceAlpha" stdDeviation="2.2" result="b"/>
-    <feSpecularLighting in="b" surfaceScale="3" specularConstant=".55" specularExponent="18" lighting-color="#fff6e0" result="spec">
-      <feDistantLight azimuth="225" elevation="40"/>
-    </feSpecularLighting>
-    <feComposite in="spec" in2="SourceAlpha" operator="in"/>
-  </filter>
-  <filter id="landShadow" x="-10%" y="-10%" width="120%" height="120%">
-    <feGaussianBlur in="SourceAlpha" stdDeviation="5"/><feOffset dx="3" dy="5"/>
-    <feComponentTransfer><feFuncA type="linear" slope=".55"/></feComponentTransfer>
-  </filter>
-  <filter id="shallows" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="9"/></filter>
-  <radialGradient id="g-deep" cx="50%" cy="50%" r="50%">
-    <stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#0b3a66" stop-opacity=".5"/>
-  </radialGradient>
-  <filter id="shadow" x="-40%" y="-40%" width="180%" height="180%">
-    <feDropShadow dx="0" dy="1.6" stdDeviation="1.6" flood-color="#000" flood-opacity=".45"/>
-  </filter>
-  <filter id="inner" x="-5%" y="-5%" width="110%" height="110%">
-    <feGaussianBlur in="SourceAlpha" stdDeviation="3" result="b"/>
-    <feComposite in="SourceAlpha" in2="b" operator="arithmetic" k2="1" k3="-1" result="edge"/>
-    <feFlood flood-color="#000" flood-opacity=".22"/><feComposite in2="edge" operator="in"/>
-  </filter>
-</defs>`
-
-type Item = { sym: string; w: number; h: number }
-const SCENES: Record<Resource, { items: Item[]; slots: number; r: [number, number] }> = {
-  forest: { items: [{ sym: 'tree', w: 18, h: 22 }, { sym: 'pine', w: 14, h: 23 }, { sym: 'tree', w: 16, h: 19 }, { sym: 'pine', w: 12, h: 20 }], slots: 13, r: [22, 36] },
-  pasture: { items: [{ sym: 'sheep', w: 17, h: 13 }, { sym: 'sheep', w: 14, h: 11 }], slots: 4, r: [25, 32] },
-  fields: { items: [{ sym: 'sheaf', w: 12, h: 19 }, { sym: 'sheaf', w: 10, h: 16 }], slots: 6, r: [25, 32] },
-  hills: { items: [{ sym: 'bricks', w: 18, h: 14 }, { sym: 'claypit', w: 20, h: 12 }, { sym: 'bricks', w: 14, h: 11 }], slots: 5, r: [24, 32] },
-  mountains: { items: [{ sym: 'peak', w: 28, h: 23 }, { sym: 'peak', w: 21, h: 18 }, { sym: 'boulder', w: 10, h: 9 }], slots: 6, r: [23, 32] },
-  desert: { items: [{ sym: 'dune', w: 30, h: 11 }, { sym: 'cactus', w: 12, h: 18 }, { sym: 'dune', w: 24, h: 9 }], slots: 3, r: [8, 26] },
-}
-
-/** Tiny deterministic RNG per hex so a board always draws the same way. */
-function hexRng(id: number) {
-  let a = Math.imul(id + 1, 2654435761)
-  return () => {
-    a = Math.imul(a ^ (a >>> 15), 2246822519)
-    a = Math.imul(a ^ (a >>> 13), 3266489917)
-    return ((a ^= a >>> 16) >>> 0) / 4294967296
-  }
-}
-
-function scene(res: Resource, x: number, y: number, id: number, clip: string): string {
-  const rnd = hexRng(id)
-  const { items, slots, r } = SCENES[res]
-  const placed: { x: number; y: number; it: Item }[] = []
-  const start = rnd() * Math.PI * 2
-  for (let i = 0; i < slots; i++) {
-    const a = start + (i / slots) * Math.PI * 2 + (rnd() - 0.5) * 0.35
-    const rr = r[0] + rnd() * (r[1] - r[0])
-    placed.push({ x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr * 0.9, it: items[i % items.length] })
-  }
-  if (res === 'desert') placed.splice(0, placed.length,
-    { x: x - 12, y: y + 28, it: items[0] }, { x: x + 20, y: y - 24, it: items[2] }, { x: x + 26, y: y + 12, it: items[2] },
-    { x: x - 26, y: y - 12, it: items[1] }, { x: x - 6, y: y - 30, it: items[0] }, { x: x + 10, y: y + 30, it: items[1] })
-  placed.sort((p, q) => p.y - q.y) // back to front
-  let out = ''
-  if (res === 'fields') {
-    // furrowed crop rows across the tile
-    let rows = ''
-    for (let k = -60; k <= 60; k += 5) rows += `<line x1="${x - 60}" y1="${y + k}" x2="${x + 60}" y2="${y + k + 34}" stroke="${k % 10 ? '#d99b1f' : '#fff1b0'}" stroke-opacity="${k % 10 ? .32 : .28}" stroke-width="1.6"/>`
-    out += `<g clip-path="url(#${clip})">${rows}</g>`
-  }
-  if (res === 'pasture') {
-    for (let k = 0; k < 14; k++) {
-      const a = rnd() * Math.PI * 2, rr = 18 + rnd() * 22
-      out += `<circle cx="${(x + Math.cos(a) * rr).toFixed(1)}" cy="${(y + Math.sin(a) * rr).toFixed(1)}" r="${(0.7 + rnd() * 0.6).toFixed(1)}" fill="${['#fff7c2', '#ffffff', '#f7d3ef'][k % 3]}" opacity=".85"/>`
-    }
-  }
-  for (const p of placed) {
-    out += `<use href="#d-${p.it.sym}" x="${(p.x - p.it.w / 2).toFixed(1)}" y="${(p.y - p.it.h / 2).toFixed(1)}" width="${p.it.w}" height="${p.it.h}"/>`
-  }
-  return out
-}
-
-const hexPoints = (cx: number, cy: number, r: number) =>
-  Array.from({ length: 6 }, (_, i) => {
-    const a = (Math.PI / 180) * (60 * i - 90)
-    return `${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`
-  }).join(' ')
-
-const RATIO: Record<HarborKind, string> = {
-  any: '3:1', forest: '2:1', pasture: '2:1', fields: '2:1', hills: '2:1', mountains: '2:1',
-}
-
 /* ---- textures: pre-baked images when available (fast on phones), live SVG filters otherwise ---- */
 export const TEX_SEED = (i: number) => 11 + i * 17
 export const TEX_TILE = 256
@@ -253,53 +78,176 @@ function tex(k: TexKey, base: string): string {
   return baked?.[k] ? `fill="url(#p-${k})"` : `fill="${base}" filter="url(#t-${k})"`
 }
 
-export interface RenderOpts { heatmap: boolean; facedown: boolean }
+const defs = (art: CustomArt) => `
+<defs>
+  ${texDefs()}
+  ${terrainDefs()}
+  <radialGradient id="g-token" cx="42%" cy="34%" r="72%">
+    <stop offset="0" stop-color="#fdf9ef"/><stop offset=".7" stop-color="#f1e8d3"/><stop offset="1" stop-color="#d8c8a2"/>
+  </radialGradient>
+  <filter id="bevel" x="-5%" y="-5%" width="110%" height="110%">
+    <feGaussianBlur in="SourceAlpha" stdDeviation="2.2" result="b"/>
+    <feSpecularLighting in="b" surfaceScale="3" specularConstant=".55" specularExponent="18" lighting-color="#fff6e0" result="spec">
+      <feDistantLight azimuth="225" elevation="40"/>
+    </feSpecularLighting>
+    <feComposite in="spec" in2="SourceAlpha" operator="in"/>
+  </filter>
+  <filter id="landShadow" x="-10%" y="-10%" width="120%" height="120%">
+    <feGaussianBlur in="SourceAlpha" stdDeviation="5"/><feOffset dx="3" dy="5"/>
+    <feComponentTransfer><feFuncA type="linear" slope=".55"/></feComponentTransfer>
+  </filter>
+  <filter id="shallows" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="9"/></filter>
+  <radialGradient id="g-deep" cx="50%" cy="50%" r="50%">
+    <stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#0b3a66" stop-opacity=".55"/>
+  </radialGradient>
+  <filter id="shadow" x="-40%" y="-40%" width="180%" height="180%">
+    <feDropShadow dx="0" dy="1.6" stdDeviation="1.6" flood-color="#000" flood-opacity=".45"/>
+  </filter>
+  <filter id="inner" x="-5%" y="-5%" width="110%" height="110%">
+    <feGaussianBlur in="SourceAlpha" stdDeviation="3" result="b"/>
+    <feComposite in="SourceAlpha" in2="b" operator="arithmetic" k2="1" k3="-1" result="edge"/>
+    <feFlood flood-color="#000" flood-opacity=".22"/><feComposite in2="edge" operator="in"/>
+  </filter>
+  ${(Object.entries(art) as [ArtSlot, string][]).filter(([k]) => k !== 'sea').map(([k, url]) =>
+    `<image id="ci-${k}" href="${url}" width="100" height="100" preserveAspectRatio="xMidYMid slice"/>`).join('')}
+</defs>`
 
-const PAD = 64
+const f = (n: number) => n.toFixed(1)
+
+const hexPoints = (cx: number, cy: number, r: number) =>
+  Array.from({ length: 6 }, (_, i) => {
+    const a = (Math.PI / 180) * (60 * i - 90)
+    return `${f(cx + r * Math.cos(a))},${f(cy + r * Math.sin(a))}`
+  }).join(' ')
+
+const RATIO: Record<HarborKind, string> = {
+  any: '3:1', forest: '2:1', pasture: '2:1', fields: '2:1', hills: '2:1', mountains: '2:1',
+}
+
+type Pt = { x: number; y: number }
+const cross = (o: Pt, a: Pt, b: Pt) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
+
+/** Convex hull, counter-clockwise in screen space (monotone chain). */
+function convexHull(points: Pt[]): Pt[] {
+  const p = [...points].sort((a, b) => a.x - b.x || a.y - b.y)
+  const lower: Pt[] = [], upper: Pt[] = []
+  for (const q of p) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0.01) lower.pop(); lower.push(q) }
+  for (const q of p.reverse()) { while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0.01) upper.pop(); upper.push(q) }
+  return lower.slice(0, -1).concat(upper.slice(0, -1))
+}
+
+/** Push every edge of a convex polygon outward by d. */
+function grow(poly: Pt[], d: number): Pt[] {
+  const c = poly.reduce((s, p) => ({ x: s.x + p.x / poly.length, y: s.y + p.y / poly.length }), { x: 0, y: 0 })
+  const normal = (a: Pt, b: Pt) => {
+    const l = Math.hypot(b.x - a.x, b.y - a.y)
+    let n = { x: (b.y - a.y) / l, y: -(b.x - a.x) / l }
+    if (n.x * ((a.x + b.x) / 2 - c.x) + n.y * ((a.y + b.y) / 2 - c.y) < 0) n = { x: -n.x, y: -n.y }
+    return n
+  }
+  return poly.map((p, i) => {
+    const n1 = normal(poly[(i - 1 + poly.length) % poly.length], p)
+    const n2 = normal(p, poly[(i + 1) % poly.length])
+    const k = d / (1 + n1.x * n2.x + n1.y * n2.y)
+    return { x: p.x + (n1.x + n2.x) * k, y: p.y + (n1.y + n2.y) * k }
+  })
+}
+
+const inConvex = (poly: Pt[], q: Pt) => {
+  let sign = 0
+  for (let i = 0; i < poly.length; i++) {
+    const s = Math.sign(cross(poly[i], poly[(i + 1) % poly.length], q))
+    if (s === 0) continue
+    if (sign === 0) sign = s
+    else if (s !== sign) return false
+  }
+  return true
+}
+
+const P = (poly: Pt[]) => poly.map((p) => `${f(p.x)},${f(p.y)}`).join(' ')
+
+export interface RenderOpts { heatmap: boolean; facedown: boolean; art?: CustomArt }
+
+const FRAME = 56 // width of the sea band between the island and the wooden frame
 
 export function renderBoard(b: Board, ro: RenderOpts): string {
   const { layout, tiles, harbors } = b
+  const art = ro.art ?? {}
   const cx = layout.width / 2
   const cy = layout.height / 2
-  let sea = '', sand = '', land = '', tokens = '', ports = '', heat = ''
+  let land = '', tokens = '', ports = '', heat = ''
 
-  // Ocean and beach, built from enlarged hex silhouettes so they follow the island's outline.
-  const seaHex = layout.hexes.map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE * 1.7)}"/>`).join('')
+  // ---- the sea frame: a band of ocean inside a wooden rim, like the printed frame pieces ----
+  const hull = convexHull([...layout.vertices.values()])
+  const seaPoly = grow(hull, FRAME + 4)
+  const rimOuter = grow(hull, FRAME + 7)
+  const xs = rimOuter.map((p) => p.x), ys = rimOuter.map((p) => p.y)
+  const bx = Math.min(...xs) - 2, by = Math.min(...ys) - 2
+  const bw = Math.max(...xs) + 2 - bx, bh = Math.max(...ys) + 2 - by
   const coastal = layout.hexes.filter((h) => h.coastal)
-  sea = `<g ${tex('sea', '#2f8fd0')}>${seaHex}</g>
-    <g fill="#56d0d6" fill-opacity=".6" filter="url(#shallows)">${coastal.map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE * 1.32)}"/>`).join('')}</g>
-    <clipPath id="seaClip">${seaHex}</clipPath>
-    <rect x="${-PAD}" y="${-PAD}" width="${layout.width + 2 * PAD}" height="${layout.height + 2 * PAD}" fill="url(#g-deep)" clip-path="url(#seaClip)"/>`
-  sand = `<g ${tex('sand', '#f1dca2')}>${layout.hexes.filter((h) => h.coastal)
-    .map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE * 1.09)}"/>`).join('')}</g>`
-  const surf = `<g fill="none" stroke="#e9f1f2" stroke-opacity=".35" stroke-width="2.5">${layout.hexes.filter((h) => h.coastal)
+
+  let sea = `<clipPath id="seaClip"><polygon points="${P(seaPoly)}"/></clipPath>`
+  if (art.sea) {
+    sea += `<image href="${art.sea}" x="${f(bx)}" y="${f(by)}" width="${f(bw)}" height="${f(bh)}" preserveAspectRatio="xMidYMid slice" clip-path="url(#seaClip)"/>`
+  } else {
+    sea += `<polygon points="${P(seaPoly)}" ${tex('sea', '#2f8fd0')}/>
+      <g clip-path="url(#seaClip)">
+        <rect x="${f(bx)}" y="${f(by)}" width="${f(bw)}" height="${f(bh)}" fill="url(#g-deep)"/>
+        <g fill="#56d0d6" fill-opacity=".6" filter="url(#shallows)">${coastal.map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE * 1.32)}"/>`).join('')}</g>
+      </g>`
+    // painted wave crests scattered over open water
+    const rnd = hexRng(layout.hexes.length * 977)
+    let w1 = '', w2 = ''
+    for (let y = by + 8; y < by + bh; y += 17) for (let x = bx + 8; x < bx + bw; x += 26) {
+      const q = { x: x + (rnd() - 0.5) * 16, y: y + (rnd() - 0.5) * 8 }
+      if (!inConvex(grow(hull, FRAME - 6), q) || inConvex(grow(hull, 14), q)) continue
+      const s = (0.7 + rnd() * 0.6).toFixed(2)
+      const u = `<use href="#wave" transform="translate(${f(q.x)} ${f(q.y)}) scale(${s})"/>`
+      if (rnd() < 0.5) w1 += u; else w2 += u
+    }
+    sea += `<g stroke="#eaf7ff" stroke-width="1.2" stroke-opacity=".6">${w1}</g><g stroke="#0d4f86" stroke-width="1.1" stroke-opacity=".35">${w2}</g>`
+  }
+  const rim = `<g fill="none" stroke-linejoin="round">
+      <polygon points="${P(grow(hull, FRAME + 3.5))}" stroke="#2c1a0c" stroke-width="9"/>
+      <polygon points="${P(grow(hull, FRAME + 3.5))}" stroke="#875a31" stroke-width="6.4"/>
+      <polygon points="${P(grow(hull, FRAME + 2))}" stroke="#a97445" stroke-width="1.4" stroke-opacity=".9"/>
+      <polygon points="${P(grow(hull, FRAME + 5))}" stroke="#5c3a1c" stroke-width=".9"/>
+      <polygon points="${P(grow(hull, FRAME + 0.6))}" stroke="#e0b27a" stroke-width=".7" stroke-opacity=".8"/>
+    </g>`
+  const sand = `<g ${tex('sand', '#f1dca2')}>${coastal.map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE * 1.09)}"/>`).join('')}</g>`
+  const surf = `<g fill="none" stroke="#e9f1f2" stroke-opacity=".4" stroke-width="2.5">${coastal
     .map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE * 1.15)}"/>`).join('')}</g>`
 
   layout.hexes.forEach((h, i) => {
     const t = tiles[h.id]
     const pts = hexPoints(h.x, h.y, HEX_SIZE - 0.5)
+    const face = art[t.resource]
+      ? `<g clip-path="url(#c${h.id})"><use href="#ci-${t.resource}" x="${f(h.x - 50)}" y="${f(h.y - 50)}"/></g>`
+      : `<polygon points="${pts}" ${tex(t.resource, BASE[t.resource])}/>
+        <polygon points="${pts}" fill="url(#pg-${t.resource})" opacity=".55"/>
+        <g clip-path="url(#c${h.id})">${paintTile(t.resource, h.x, h.y, h.id * 131 + tiles.length * 31)}</g>`
     land += `<g class="tile" style="animation-delay:${i * 22}ms">
       <clipPath id="c${h.id}"><polygon points="${pts}"/></clipPath>
-      <polygon points="${pts}" ${tex(t.resource, BASE[t.resource])}/>
-      <g clip-path="url(#c${h.id})">${scene(t.resource, h.x, h.y, h.id + tiles.length * 31, `c${h.id}`)}</g>
+      ${face}
       <polygon points="${pts}" fill="#000" filter="url(#inner)"/>
       <polygon points="${pts}" fill="#000" filter="url(#bevel)" style="mix-blend-mode:screen" opacity=".9"/>
-      <polygon points="${pts}" fill="none" stroke="#efe6cf" stroke-opacity=".85" stroke-width="1.6" stroke-linejoin="round"/>
+      <polygon points="${pts}" fill="none" stroke="#f3ead2" stroke-opacity=".9" stroke-width="1.6" stroke-linejoin="round"/>
       <g class="back"><polygon points="${pts}" fill="#2a2f36" stroke="#efe6cf" stroke-opacity=".6" stroke-width="1.6"/>
         <polygon points="${hexPoints(h.x, h.y, HEX_SIZE * 0.72)}" fill="none" stroke="#c8a96a" stroke-opacity=".5" stroke-width="1"/>
         <circle cx="${h.x}" cy="${h.y}" r="3" fill="#c8a96a" fill-opacity=".6"/></g>
     </g>`
     if (t.number != null) {
       const hot = t.number === 6 || t.number === 8
-      const ink = hot ? '#9e1b1b' : '#1f1d1a'
+      const ink = hot ? '#a11d1d' : '#1f1d1a'
       const p = pips(t.number)
       let dots = ''
-      for (let k = 0; k < p; k++) dots += `<circle cx="${(h.x + (k - (p - 1) / 2) * 3.8).toFixed(1)}" cy="${h.y + 10.5}" r="1.25" fill="${ink}"/>`
+      for (let k = 0; k < p; k++) dots += `<circle cx="${f(h.x + (k - (p - 1) / 2) * 3.8)}" cy="${f(h.y + 10.5)}" r="1.3" fill="${ink}"/>`
       tokens += `<g class="token" style="animation-delay:${300 + i * 22}ms">
-        <circle cx="${h.x}" cy="${h.y + 1.6}" r="17" fill="#a8946a" filter="url(#shadow)"/>
-        <circle cx="${h.x}" cy="${h.y}" r="17" fill="url(#g-token)"/>
-        <circle cx="${h.x}" cy="${h.y}" r="15.2" fill="none" stroke="#b9a479" stroke-width=".6"/>
-        <text x="${h.x}" y="${h.y + 4.6}" text-anchor="middle" font-size="${hot ? 18 : 16}" font-weight="700" fill="${ink}" class="num">${t.number}</text>${dots}</g>`
+        <circle cx="${h.x}" cy="${f(h.y + 1.8)}" r="17" fill="#9c875c" filter="url(#shadow)"/>
+        <circle cx="${h.x}" cy="${h.y}" r="17" fill="url(#g-token)" stroke="#a8936a" stroke-width=".6"/>
+        <circle cx="${h.x}" cy="${h.y}" r="14.8" fill="none" stroke="#bda97f" stroke-width=".7"/>
+        <path d="M${f(h.x - 12)} ${f(h.y - 8)}a14.5 14.5 0 0 1 20-4" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1.1" stroke-linecap="round"/>
+        <text x="${h.x}" y="${f(h.y + 4.6)}" text-anchor="middle" font-size="${hot ? 18.5 : 16}" font-weight="700" fill="${ink}" class="num">${t.number}</text>${dots}</g>`
     }
   })
 
@@ -310,26 +258,31 @@ export function renderBoard(b: Board, ro: RenderOpts): string {
     const my = (a.y + c.y) / 2
     const d = Math.hypot(mx - cx, my - cy)
     const ox = (mx - cx) / d, oy = (my - cy) / d
-    const px = mx + ox * HEX_SIZE * 0.82
-    const py = my + oy * HEX_SIZE * 0.82
+    // the ship's picture spans about y-25..y+12 around its anchor, so center that box 34 units offshore
+    const px = mx + ox * 34
+    const py = my + oy * 34 + 6.5
     for (const v of [a, c]) {
-      // weathered timber jetty
-      const len = Math.hypot(px - v.x, py - v.y)
-      const ux = (px - v.x) / len, uy = (py - v.y) / len
-      const nx = -uy, ny = ux
-      const end = len - 15
-      ports += `<polygon points="${v.x + nx * 3},${v.y + ny * 3} ${v.x + ux * end + nx * 3},${v.y + uy * end + ny * 3} ${v.x + ux * end - nx * 3},${v.y + uy * end - ny * 3} ${v.x - nx * 3},${v.y - ny * 3}" fill="#6b5236" stroke="#3e2f1f" stroke-width=".6"/>`
+      // weathered timber jetty out to the moored ship
+      const len = Math.hypot(px - v.x, py + 2 - v.y)
+      const ux = (px - v.x) / len, uy = (py + 2 - v.y) / len
+      const nx = -uy * 2.6, ny = ux * 2.6
+      const end = len - 13
+      if (end <= 4) continue
+      ports += `<polygon points="${f(v.x + nx)},${f(v.y + ny)} ${f(v.x + ux * end + nx)},${f(v.y + uy * end + ny)} ${f(v.x + ux * end - nx)},${f(v.y + uy * end - ny)} ${f(v.x - nx)},${f(v.y - ny)}" fill="#7a5c3b" stroke="#3e2f1f" stroke-width=".6"/>`
       for (let s = 4; s < end; s += 3.2) {
         const qx = v.x + ux * s, qy = v.y + uy * s
-        ports += `<line x1="${(qx - nx * 3).toFixed(1)}" y1="${(qy - ny * 3).toFixed(1)}" x2="${(qx + nx * 3).toFixed(1)}" y2="${(qy + ny * 3).toFixed(1)}" stroke="#3e2f1f" stroke-opacity=".55" stroke-width=".5"/>`
+        ports += `<line x1="${f(qx - nx)}" y1="${f(qy - ny)}" x2="${f(qx + nx)}" y2="${f(qy + ny)}" stroke="#3e2f1f" stroke-opacity=".55" stroke-width=".5"/>`
       }
     }
-    const swatch = hb.kind === 'any'
-      ? `<circle cx="${px}" cy="${py - 4}" r="7.5" fill="none" stroke="#c8a96a" stroke-width="1"/><path d="M${px} ${py - 11}v14M${px - 7} ${py - 4}h14" stroke="#c8a96a" stroke-width=".8"/>`
-      : `<circle cx="${px}" cy="${py - 4}" r="8" ${tex(hb.kind, BASE[hb.kind])}/><circle cx="${px}" cy="${py - 4}" r="8" fill="none" stroke="#efe6cf" stroke-opacity=".7" stroke-width=".8"/>`
-    ports += `<g filter="url(#shadow)"><circle cx="${px}" cy="${py}" r="16.5" fill="#1b2330" stroke="#c8a96a" stroke-width="1.2"/></g>
-      ${swatch}
-      <text x="${px}" y="${py + 11.5}" text-anchor="middle" font-size="7.5" font-weight="600" letter-spacing=".5" fill="#efe6cf" class="ui">${RATIO[hb.kind]}</text>`
+    const flip = ox < -0.05 ? -1 : 1
+    const vessel = art.harbor
+      ? `<use href="#ci-harbor" transform="translate(-15 -27) scale(.3)"/>${emblem(hb.kind, 12, -24, 5)}`
+      : `<g transform="scale(${flip * 0.85} .85)"><use href="#ship"/></g>${emblem(hb.kind, 0, -17.8, 7)}`
+    ports += `<g class="harbor" transform="translate(${f(px)} ${f(py)})">
+      <g filter="url(#shadow)">${vessel}</g>
+      <rect x="-11" y="3" width="22" height="9.5" rx="2.6" fill="#f6efdc" stroke="#6b4a2a" stroke-width=".7"/>
+      <text x="0" y="10.6" text-anchor="middle" font-size="7.6" font-weight="700" letter-spacing=".4" fill="#3b2614" class="ui">${RATIO[hb.kind]}</text>
+    </g>`
   }
 
   if (ro.heatmap) {
@@ -343,10 +296,10 @@ export function renderBoard(b: Board, ro: RenderOpts): string {
     })
   }
 
-  const vb = `${-PAD} ${-PAD} ${layout.width + 2 * PAD} ${layout.height + 2 * PAD}`
+  const vb = `${f(bx)} ${f(by)} ${f(bw)} ${f(bh)}`
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" role="img" aria-label="Generated board" class="${ro.facedown ? 'facedown' : ''}">
     <style>.num{font-family:'Cormorant Garamond',Georgia,serif;font-feature-settings:'lnum' 1;font-variant-numeric:lining-nums}.ui{font-family:Inter,system-ui,sans-serif}</style>
-    ${defs()}${sea}${surf}${sand}<g>${ports}</g>
+    ${defs(art)}${sea}${rim}${surf}${sand}<g>${ports}</g>
     <g filter="url(#landShadow)">${layout.hexes.map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE)}"/>`).join('')}</g><g>${land}</g><g>${tokens}</g><g class="heat">${heat}</g>
   </svg>`
 }

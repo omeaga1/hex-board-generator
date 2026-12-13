@@ -6,6 +6,8 @@ import { DEFAULT_OPTIONS, type Board, type Options } from './engine/types'
 import { CHAOS, chaosIndex, RESOURCE_NAME, SCENARIOS, scenarioId } from './presets'
 import { renderBoard } from './render'
 import { bakeTextures } from './textures'
+import { initArtPanel } from './artPanel'
+import type { CustomArt } from './customArt'
 
 const RELAXED_LABEL: Record<string, string> = {
   resourceEquity: 'resource equity', maxIntersectionPips: 'pip cap', noSameResourceAdjacent: 'no twins',
@@ -42,6 +44,7 @@ function writeUrl() {
 
 let { seed, options, view } = readUrl()
 let board: Board
+let art: CustomArt = {}
 
 const opt = (v: string, label: string) => `<option value="${v}">${label}</option>`
 const resourceOpts = opt('', 'Off') + Object.entries(RESOURCE_NAME).map(([k, v]) => opt(k, v)).join('')
@@ -210,7 +213,7 @@ function draw(animate = true) {
   revealTimers.forEach(clearTimeout)
   revealTimers = []
   board = generate(seed, options)
-  boardEl.innerHTML = renderBoard(board, { heatmap: view.heatmap, facedown: view.reveal && animate })
+  boardEl.innerHTML = renderBoard(board, { heatmap: view.heatmap, facedown: view.reveal && animate, art })
   const svg = boardEl.querySelector('svg')!
   if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) svg.classList.add('animate')
   if (view.reveal && animate) dramaticReveal(svg)
@@ -272,7 +275,7 @@ async function share(btn: HTMLButtonElement) {
 }
 
 async function savePng() {
-  const svgText = renderBoard(board, { heatmap: view.heatmap, facedown: false })
+  const svgText = renderBoard(board, { heatmap: view.heatmap, facedown: false, art })
   const img = new Image()
   img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgText)
   await img.decode()
@@ -369,4 +372,6 @@ document.addEventListener('keydown', (e) => {
 
 syncForm()
 // Bake terrain textures once (fast boards on phones), then draw. Never wait more than ~1.2s.
-Promise.race([bakeTextures(), new Promise((r) => setTimeout(r, 1200))]).then(() => draw())
+// Custom tile art (if any) is loaded from this browser's storage alongside.
+const artReady = initArtPanel(form, (next) => { art = next; if (board) draw(false) }).then((a) => { art = a }, () => {})
+Promise.all([Promise.race([bakeTextures(), new Promise((r) => setTimeout(r, 1200))]), artReady]).then(() => draw())
