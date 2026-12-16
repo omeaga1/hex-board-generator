@@ -1,22 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { generate } from './engine/generate'
 import { DEFAULT_OPTIONS, type Options } from './engine/types'
-import { CHAOS, SCENARIOS } from './presets'
 import { cleanSeed, parseHash, serializeHash } from './urlState'
 
 describe('url state', () => {
   it('round-trips seed, options and heatmap', () => {
-    const options: Options = { ...DEFAULT_OPTIONS, size: '5-6', desert: 'center', maxIntersectionPips: 11,
-      noAdjacent68: false, rich: 'mountains', hotNumbers: 'coast' }
+    const options: Options = { ...DEFAULT_OPTIONS, size: '5-6', noAdjacent68: false, noSameResourceAdjacent: true,
+      resourceEquity: false }
     const s = { seed: 'amber-cedar-42', options, heatmap: true }
     expect(parseHash(serializeHash(s))).toEqual(s)
-  })
-
-  it('round-trips every chaos stop and scenario', () => {
-    for (const set of [...CHAOS.map((c) => c.rules), ...SCENARIOS.map((x) => x.set)]) {
-      const s = { seed: 'x', options: { ...DEFAULT_OPTIONS, ...set }, heatmap: false }
-      expect(parseHash(serializeHash(s))).toEqual(s)
-    }
   })
 
   it('leaves defaults out of the link', () => {
@@ -29,11 +21,10 @@ describe('url state', () => {
     expect(() => generate('a', options)).not.toThrow()
   })
 
-  it('rejects out-of-range pip caps', () => {
-    for (const v of ['0', '-3', '10.5', '1e9', 'Infinity']) {
-      expect(parseHash(`#maxIntersectionPips=${v}`).options.maxIntersectionPips).toBeNull()
-    }
-    expect(parseHash('#maxIntersectionPips=10').options.maxIntersectionPips).toBe(10)
+  it('still opens links from the older version that had more rules', () => {
+    const { seed, options } = parseHash('#seed=old-link-1&size=5-6&numberMode=spiral&rich=mountains&maxIntersectionPips=11&clusterHot=1')
+    expect(seed).toBe('old-link-1')
+    expect(options).toEqual({ ...DEFAULT_OPTIONS, size: '5-6' })
   })
 
   it('strips markup from seeds so a shared link cannot inject HTML', () => {
