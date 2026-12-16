@@ -22,7 +22,18 @@ header p { margin: 0; color: var(--muted); font-size: .88rem; letter-spacing: .2
 @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
 .stage { min-width: 0; }
 #board { border-radius: 14px; overflow: hidden; background: radial-gradient(ellipse at center, #14283a 0%, #0d1824 75%); box-shadow: 0 30px 60px -30px rgba(0,0,0,.8), inset 0 0 0 1px var(--line); }
+#board { position: relative; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 #board svg { width: 100%; height: auto; max-height: 76vh; display: block; margin: 0 auto; }
+.zoom-layer { transform-origin: 0 0; }
+#board.zoomed { cursor: grab; }
+#board.dragging { cursor: grabbing; }
+.zoom-ctl { position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 6px; z-index: 2; }
+.zoom-ctl button { width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 10px; font-size: 1.2rem; line-height: 1;
+  background: rgba(14, 20, 28, .72); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.zoom-ctl #zoomReset { font-size: .72rem; font-weight: 600; letter-spacing: .3px; display: none; }
+#board.zoomed #zoomReset { display: block; }
+@media (pointer: coarse) { .zoom-ctl #zoomIn, .zoom-ctl #zoomOut { display: none; } .zoom-ctl button { width: 48px; height: 44px; } }
+@media print { .zoom-ctl { display: none !important; } .zoom-layer { transform: none !important; } }
 
 .bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 button { font: 500 .9rem var(--sans); padding: 10px 16px; border-radius: 8px; border: 1px solid var(--line2); background: var(--raise); color: var(--fg); cursor: pointer; transition: background .15s, border-color .15s, transform .08s; letter-spacing: .2px; }
@@ -104,6 +115,11 @@ svg.facedown .token { opacity: 0; animation: none !important; }
 svg.facedown.tokens-in .token { animation: drop .45s cubic-bezier(.2, .9, .3, 1) both !important; }
 @media (prefers-reduced-motion: reduce) { svg * { animation: none !important; } }
 
+/* status line in the options sheet header (phones) */
+.sheet-status { flex: 1; min-width: 0; margin: 0 10px; text-align: right; font-size: .78rem; color: var(--brass); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sheet-status.warn { color: var(--warn); }
+.sheet-status.pop { animation: fade .3s ease both; }
+
 /* ---- hidden on desktop ---- */
 .mbar, .sheet-head, .sheet-actions, .swipe-hint, #backdrop { display: none; }
 
@@ -151,11 +167,11 @@ svg.facedown.tokens-in .token { animation: drop .45s cubic-bezier(.2, .9, .3, 1)
   .mbar button.primary { font-size: 1.02rem; }
   @media (max-width: 360px) { .mbar { gap: 6px; padding-inline: 8px; } .mbar button { font-size: .88rem; padding: 0 6px; gap: 5px; } .mbar button.primary { font-size: .95rem; } }
 
-  #backdrop { display: block; position: fixed; inset: 0; z-index: 29; background: rgba(0, 0, 0, .5); animation: fade .2s ease both; }
+  #backdrop { display: block; position: fixed; inset: 0; z-index: 29; background: rgba(0, 0, 0, .25); animation: fade .2s ease both; }
   #backdrop[hidden] { display: none; }
   .panel {
     position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 30;
-    max-height: 86dvh; overflow-y: auto; overscroll-behavior: contain;
+    max-height: 72dvh; overflow-y: auto; overscroll-behavior: contain;
     border-radius: 20px 20px 0 0; border-bottom: 0; padding: 0 18px calc(18px + env(safe-area-inset-bottom));
     transform: translateY(105%); transition: transform .28s cubic-bezier(.2, .8, .2, 1); visibility: hidden;
     box-shadow: 0 -20px 50px rgba(0, 0, 0, .5);

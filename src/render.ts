@@ -166,7 +166,13 @@ const inConvex = (poly: Pt[], q: Pt) => {
 
 const P = (poly: Pt[]) => poly.map((p) => `${f(p.x)},${f(p.y)}`).join(' ')
 
-export interface RenderOpts { heatmap: boolean; facedown: boolean; art?: CustomArt }
+export interface RenderOpts {
+  heatmap: boolean
+  facedown: boolean
+  art?: CustomArt
+  /** larger number tokens, easier to read on a phone */
+  bigNumbers?: boolean
+}
 
 const FRAME = 56 // width of the sea band between the island and the wooden frame
 
@@ -176,6 +182,8 @@ export function renderBoard(b: Board, ro: RenderOpts): string {
   const cx = layout.width / 2
   const cy = layout.height / 2
   let land = '', tokens = '', ports = '', heat = ''
+  // Tokens are drawn at standard size around (0,0), then scaled up when large numbers are on.
+  const tk = ro.bigNumbers ? 1.32 : 1
 
   // ---- the sea frame: a band of ocean inside a wooden rim, like the printed frame pieces ----
   const hull = convexHull([...layout.vertices.values()])
@@ -241,13 +249,13 @@ export function renderBoard(b: Board, ro: RenderOpts): string {
       const ink = hot ? '#a11d1d' : '#1f1d1a'
       const p = pips(t.number)
       let dots = ''
-      for (let k = 0; k < p; k++) dots += `<circle cx="${f(h.x + (k - (p - 1) / 2) * 3.8)}" cy="${f(h.y + 10.5)}" r="1.3" fill="${ink}"/>`
-      tokens += `<g class="token" style="animation-delay:${300 + i * 22}ms">
-        <circle cx="${h.x}" cy="${f(h.y + 1.8)}" r="17" fill="#9c875c" filter="url(#shadow)"/>
-        <circle cx="${h.x}" cy="${h.y}" r="17" fill="url(#g-token)" stroke="#a8936a" stroke-width=".6"/>
-        <circle cx="${h.x}" cy="${h.y}" r="14.8" fill="none" stroke="#bda97f" stroke-width=".7"/>
-        <path d="M${f(h.x - 12)} ${f(h.y - 8)}a14.5 14.5 0 0 1 20-4" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1.1" stroke-linecap="round"/>
-        <text x="${h.x}" y="${f(h.y + 4.6)}" text-anchor="middle" font-size="${hot ? 18.5 : 16}" font-weight="700" fill="${ink}" class="num">${t.number}</text>${dots}</g>`
+      for (let k = 0; k < p; k++) dots += `<circle cx="${f((k - (p - 1) / 2) * 3.8)}" cy="10.5" r="1.3" fill="${ink}"/>`
+      tokens += `<g transform="translate(${f(h.x)} ${f(h.y)})${tk !== 1 ? ` scale(${tk})` : ''}"><g class="token" style="animation-delay:${300 + i * 22}ms">
+        <circle cy="1.8" r="17" fill="#9c875c" filter="url(#shadow)"/>
+        <circle r="17" fill="url(#g-token)" stroke="#a8936a" stroke-width=".6"/>
+        <circle r="14.8" fill="none" stroke="#bda97f" stroke-width=".7"/>
+        <path d="M-12 -8a14.5 14.5 0 0 1 20-4" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1.1" stroke-linecap="round"/>
+        <text y="${tk !== 1 ? 5 : 4.6}" text-anchor="middle" font-size="${hot ? 18.5 : 16}" font-weight="700" fill="${ink}" class="num">${t.number}</text>${dots}</g></g>`
     }
   })
 

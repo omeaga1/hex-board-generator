@@ -90,4 +90,16 @@ describe('generate', () => {
       expect(b.relaxed).toEqual([])
     }
   })
+
+  it('hot clusters and inland 6/8 win over "no 6/8 neighbors", and nothing else is dropped', () => {
+    const hot = (n: number | null) => n === 6 || n === 8
+    for (const s of sizes) for (let i = 0; i < 15; i++) {
+      const c = generate(`cl-${i}`, opts({ size: s, clusterHot: true }))
+      expect(c.relaxed).toEqual(['noAdjacent68'])
+      for (const t of c.tiles) if (hot(t.number)) expect(c.layout.hexes[t.hex].neighbors.some((n) => hot(c.tiles[n].number))).toBe(true)
+      const inl = generate(`in-${i}`, opts({ size: s, hotNumbers: 'inland' }))
+      expect(inl.relaxed).toEqual(['noAdjacent68'])
+      for (const t of inl.tiles) if (hot(t.number)) expect(inl.layout.hexes[t.hex].coastal).toBe(false)
+    }
+  })
 })
