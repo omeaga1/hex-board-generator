@@ -9,6 +9,7 @@ import { renderBoard } from './render'
 import { bakeTextures } from './textures'
 import { initArtPanel } from './artPanel'
 import type { CustomArt } from './customArt'
+import { initZoom } from './zoom'
 
 const RELAXED_LABEL: Record<string, string> = {
   resourceEquity: 'resource equity', maxIntersectionPips: 'pip cap', noSameResourceAdjacent: 'no twins',
@@ -16,12 +17,19 @@ const RELAXED_LABEL: Record<string, string> = {
   clusterHot: 'hot clusters', hotNumbers: '6/8 placement', rich: 'rich resource', scarce: 'scarce resource',
 }
 
-interface View { heatmap: boolean; reveal: boolean }
+interface View { heatmap: boolean; reveal: boolean; bigNumbers: boolean }
+
+/** Large number tokens: on by default on phones, remembered per device once changed. */
+const BIG_KEY = 'hex-big-numbers'
+function bigNumbersPref(): boolean {
+  try { const v = localStorage.getItem(BIG_KEY); if (v != null) return v === '1' } catch { /* storage blocked */ }
+  return matchMedia('(max-width: 760px), (pointer: coarse)').matches
+}
 
 // ---- state lives in the URL so any board can be shared as a link ----
 function readUrl(): { seed: string; options: Options; view: View } {
   const s = parseHash(location.hash)
-  return { seed: s.seed, options: s.options, view: { heatmap: s.heatmap, reveal: false } }
+  return { seed: s.seed, options: s.options, view: { heatmap: s.heatmap, reveal: false, bigNumbers: bigNumbersPref() } }
 }
 
 function writeUrl() {
@@ -43,7 +51,14 @@ app.innerHTML = `
   </header>
   <div class="layout">
     <section class="stage">
-      <div id="board" aria-live="polite"></div>
+      <div id="board" aria-live="polite">
+        <div class="zoom-layer"></div>
+        <div class="zoom-ctl" aria-label="Zoom">
+          <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
+          <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
+          <button type="button" id="zoomReset" aria-label="Fit board">Fit</button>
+        </div>
+      </div>
       <div class="bar">
         <button id="roll" class="primary">New board</button>
         <button id="share">Copy link</button>
@@ -52,7 +67,7 @@ app.innerHTML = `
         <span class="spacer"></span>
         <span class="kbd">Press <b>Space</b> to reroll</span>
       </div>
-      <p class="swipe-hint">Swipe the board sideways for a new one</p>
+      <p class="swipe-hint">Pinch or double-tap to zoom · swipe for a new board</p>
       <div id="score"></div>
       <div class="foot" id="foot"></div>
     </section>
@@ -60,6 +75,7 @@ app.innerHTML = `
       <div class="sheet-head">
         <span class="grab" aria-hidden="true"></span>
         <h2>Options</h2>
+        <span class="sheet-status" id="sheetStatus" role="status"></span>
         <button type="button" id="closeSheet" class="ghost">Done</button>
       </div>
       <fieldset>
@@ -77,13 +93,14 @@ app.innerHTML = `
       </fieldset>
       <fieldset>
         <legend>Scenario</legend>
-        <select id="scenario">${SCENARIOS.map((s) => opt(s.id, s.label)).join('')}${opt('custom', 'Custom')}</select>
+        <select id="scenario">${SCENARIOS.map((s) => opt(s.id, s.label)).join('')}${'<option value="custom" disabled>Custom</option>'}</select>
         <p class="hint" id="scenarioBlurb"></p>
       </fieldset>
       <fieldset>
         <legend>View</legend>
         <label class="switch"><input type="checkbox" id="heat"><span>Hot-spot heatmap</span></label>
         <label class="switch"><input type="checkbox" id="reveal"><span>Dramatic reveal</span></label>
+        <label class="switch"><input type="checkbox" id="bigNums"><span>Large numbers</span></label>
       </fieldset>
       <details>
         <summary>Fine-tune rules</summary>
@@ -91,8 +108,9 @@ app.innerHTML = `
           <legend>Numbers</legend>
           <div class="seg">
             <label><input type="radio" name="numberMode" value="random"><span>Random</span></label>
-            <label><input type="radio" name="numberMode" value="spiral"><span>Spiral (3–4)</span></label>
+            <label><input type="radio" name="numberMode" value="spiral"><span>Spiral</span></label>
           </div>
+          <p class="hint" id="spiralHint" hidden>The spiral is the fixed token order for the 3–4 board. The 5–6 board always uses random numbers.</p>
           <label><input type="checkbox" name="noAdjacent68"> No 6/8 neighbors</label>
           <label><input type="checkbox" name="noSameNumberAdjacent"> No matching neighbors</label>
           <label><input type="checkbox" name="noAdjacent212"> No 2/12 neighbors</label>
@@ -100,7 +118,7 @@ app.innerHTML = `
           <label>Pip cap per spot
             <select name="maxIntersectionPips">${opt('', 'Off')}${opt('12', '12')}${opt('11', '11')}${opt('10', '10')}</select></label>
           <label>6s and 8s go
-            <select name="hotNumbers">${opt('anywhere', 'Anywhere')}${opt('coast', 'On the coast')}${opt('inland', 'Inland (5–6)')}</select></label>
+            <select name="hotNumbers">${opt('anywhere', 'Anywhere')}${opt('coast', 'On the coast')}${opt('inland', 'Inland')}</select></label>
         </fieldset>
         <fieldset>
           <legend>Tiles</legend>
@@ -136,6 +154,7 @@ app.innerHTML = `
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!
 const form = $<HTMLFormElement>('#opts')
 const boardEl = $('#board')
+const layer = $('.zoom-layer')
 const scoreEl = $('#score')
 const chaos = $<HTMLInputElement>('#chaos')
 const scenario = $<HTMLSelectElement>('#scenario')
@@ -158,6 +177,23 @@ function syncForm() {
   $('#scenarioBlurb').textContent = SCENARIOS.find((s) => s.id === sid)?.blurb ?? 'Fine-tuned by hand.'
   $<HTMLInputElement>('#heat').checked = view.heatmap
   $<HTMLInputElement>('#reveal').checked = view.reveal
+  $<HTMLInputElement>('#bigNums').checked = view.bigNumbers
+  // The spiral only exists for the 3–4 board.
+  const big = options.size === '5-6'
+  form.querySelector<HTMLInputElement>('[name=numberMode][value=spiral]')!.disabled = big
+  if (big) form.querySelector<HTMLInputElement>('[name=numberMode][value=random]')!.checked = true
+  $('#spiralHint').hidden = !big
+}
+
+/**
+ * Some rules can't hold together. When the player turns one on, switch its rival off
+ * so the board does what they just asked for (and the form shows it).
+ */
+function resolveConflicts(changed: string, o: Options): Options {
+  const wantsApart = changed === 'noAdjacent68' && o.noAdjacent68
+  if (wantsApart) return { ...o, clusterHot: false, hotNumbers: o.hotNumbers === 'inland' ? 'anywhere' : o.hotNumbers }
+  if ((changed === 'clusterHot' && o.clusterHot) || (changed === 'hotNumbers' && o.hotNumbers === 'inland')) return { ...o, noAdjacent68: false }
+  return o
 }
 
 function readForm(): Options {
@@ -165,7 +201,7 @@ function readForm(): Options {
   const s = (k: string) => fd.get(k) as string
   return {
     size: s('size') as Options['size'],
-    numberMode: s('numberMode') as Options['numberMode'],
+    numberMode: (s('numberMode') ?? 'random') as Options['numberMode'],
     desert: s('desert') as Options['desert'],
     noAdjacent68: fd.has('noAdjacent68'),
     noAdjacent212: fd.has('noAdjacent212'),
@@ -181,7 +217,7 @@ function readForm(): Options {
   }
 }
 
-function scoreCard(b: Board) {
+function scoreCard(b: Board): string {
   const r = balance(b.layout, b.tiles)
   const grade = r.score >= 85 ? 'Very fair' : r.score >= 70 ? 'Fair' : r.score >= 50 ? 'Spicy' : 'Lopsided'
   scoreEl.innerHTML = `
@@ -192,6 +228,7 @@ function scoreCard(b: Board) {
   const relaxed = b.relaxed.length
     ? `<span class="warn">Couldn't fit every rule here, so this board drops: ${b.relaxed.map((x) => RELAXED_LABEL[x] ?? x).join(', ')}.</span>` : '<span></span>'
   $('#foot').innerHTML = `<span>Seed <code>${seed}</code></span>${relaxed}`
+  return b.relaxed.length ? `Dropped: ${b.relaxed.map((x) => RELAXED_LABEL[x] ?? x).join(', ')}` : ''
 }
 
 let revealTimers: number[] = []
@@ -199,12 +236,27 @@ function draw(animate = true) {
   revealTimers.forEach(clearTimeout)
   revealTimers = []
   board = generate(seed, options)
-  boardEl.innerHTML = renderBoard(board, { heatmap: view.heatmap, facedown: view.reveal && animate, art })
-  const svg = boardEl.querySelector('svg')!
+  layer.innerHTML = renderBoard(board, { heatmap: view.heatmap, facedown: view.reveal && animate, art, bigNumbers: view.bigNumbers })
+  const svg = layer.querySelector('svg')!
   if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) svg.classList.add('animate')
   if (view.reveal && animate) dramaticReveal(svg)
-  scoreCard(board)
+  lastNote = scoreCard(board)
   writeUrl()
+}
+
+/** The options sheet covers most of the board on phones, so say right there that the board changed. */
+let lastNote = ''
+let statusTimer = 0
+const signature = (b: Board) => b.tiles.map((t) => `${t.resource}${t.number}`).join() + b.harbors.map((h) => h.kind).join()
+function flashStatus(before?: string) {
+  const el = $('#sheetStatus')
+  // A rule the current board already follows leaves it exactly as it was; say so, or the toggle looks broken.
+  const same = before != null && before === signature(board)
+  el.textContent = lastNote || (same ? 'This board already fits that rule' : 'Board updated')
+  el.classList.toggle('warn', Boolean(lastNote))
+  el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop')
+  clearTimeout(statusTimer)
+  if (!lastNote) statusTimer = window.setTimeout(() => (el.textContent = ''), 1800)
 }
 
 /** Flip the tiles one at a time in random order, then drop the number tokens. */
@@ -216,7 +268,8 @@ function dramaticReveal(svg: SVGSVGElement) {
 }
 
 form.addEventListener('change', (e) => {
-  const id = (e.target as HTMLElement).id
+  const target = e.target as HTMLInputElement
+  const id = target.id
   if (id === 'chaos') {
     options = { ...options, ...CHAOS[Number(chaos.value)].rules }
   } else if (id === 'scenario') {
@@ -224,15 +277,23 @@ form.addEventListener('change', (e) => {
     if (sc) options = { ...options, ...sc.set }
   } else if (id === 'heat') {
     view.heatmap = $<HTMLInputElement>('#heat').checked
-    syncForm(); draw(false); return
+    syncForm(); draw(false); flashStatus(); return
+  } else if (id === 'bigNums') {
+    view.bigNumbers = target.checked
+    try { localStorage.setItem(BIG_KEY, view.bigNumbers ? '1' : '0') } catch { /* storage blocked */ }
+    syncForm(); draw(false); flashStatus(); return
   } else if (id === 'reveal') {
     view.reveal = $<HTMLInputElement>('#reveal').checked
-    syncForm(); if (view.reveal) draw(); return
+    // Turning it on replays the reveal; turning it off shows the whole board right away.
+    syncForm(); if (view.reveal) { setSheet(false); draw() } else draw(false)
+    return
   } else {
-    options = readForm()
+    options = resolveConflicts(target.name, readForm())
   }
+  const before = signature(board)
   syncForm()
   draw()
+  flashStatus(before)
 })
 chaos.addEventListener('input', () => {
   const c = CHAOS[Number(chaos.value)]
@@ -241,6 +302,7 @@ chaos.addEventListener('input', () => {
 })
 
 function reroll() {
+  zoom.reset()
   seed = randomSeed()
   draw()
   if ('vibrate' in navigator && matchMedia('(pointer: coarse)').matches) navigator.vibrate?.(8)
@@ -261,7 +323,7 @@ async function share(btn: HTMLButtonElement) {
 }
 
 async function savePng() {
-  const svgText = renderBoard(board, { heatmap: view.heatmap, facedown: false, art })
+  const svgText = renderBoard(board, { heatmap: view.heatmap, facedown: false, art, bigNumbers: view.bigNumbers })
   const img = new Image()
   img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgText)
   await img.decode()
@@ -321,20 +383,16 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setSheet(f
   })
 }
 
-// ---- swipe the board sideways for a new one ----
-{
-  let x0 = 0, y0 = 0, t0 = 0
-  boardEl.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now() }, { passive: true })
-  boardEl.addEventListener('touchend', (e) => {
-    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && Date.now() - t0 < 600) {
-      boardEl.classList.remove('swipe-l', 'swipe-r')
-      void boardEl.offsetWidth
-      boardEl.classList.add(dx < 0 ? 'swipe-l' : 'swipe-r')
-      reroll()
-    }
-  }, { passive: true })
-}
+// ---- pinch-zoom, pan, and swipe the board sideways for a new one ----
+const zoom = initZoom(boardEl, layer, (dir) => {
+  boardEl.classList.remove('swipe-l', 'swipe-r')
+  void boardEl.offsetWidth
+  boardEl.classList.add(dir < 0 ? 'swipe-l' : 'swipe-r')
+  reroll()
+}, () => {})
+$('#zoomIn').addEventListener('click', () => zoom.zoomBy(1.6))
+$('#zoomOut').addEventListener('click', () => zoom.zoomBy(1 / 1.6))
+$('#zoomReset').addEventListener('click', () => zoom.reset(true))
 
 $('#roll').addEventListener('click', reroll)
 $('#roll2').addEventListener('click', reroll)

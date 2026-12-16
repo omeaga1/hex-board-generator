@@ -163,11 +163,22 @@ const RELAX_ORDER: (keyof Options)[] = ['resourceEquity', 'maxIntersectionPips',
 const RELAXED_VALUE: Partial<Record<keyof Options, unknown>> = { maxIntersectionPips: null, hotNumbers: 'anywhere', rich: null, scarce: null }
 const isActive = (o: Options, k: keyof Options) => o[k] !== false && o[k] !== null && o[k] !== 'anywhere'
 
+/**
+ * Rule pairs that can never both hold. "Hot clusters" needs 6s and 8s to touch, and the
+ * inland hexes are too few to keep every 6 and 8 apart (3 spots for 4 tokens on the 3–4 board,
+ * 5 for 6 on the 5–6 board). In both cases the player asked for the clustering or the inland
+ * placement on purpose, so "no 6/8 neighbors" gives way instead of unrelated rules.
+ */
+export function conflicts(o: Options): (keyof Options)[] {
+  return o.noAdjacent68 && (o.clusterHot || o.hotNumbers === 'inland') ? ['noAdjacent68'] : []
+}
+
 export function generate(seed: string, options: Options): Board {
   const layout = getLayout(options.size)
   const rng = rngFromSeed(`${seed}|${options.size}`)
   let o = { ...options }
   const relaxed: string[] = []
+  for (const k of conflicts(o)) { relaxed.push(k); o = { ...o, [k]: false } }
   let attempts = 0
   const allHexes = layout.hexes.map((h) => h.id)
 
