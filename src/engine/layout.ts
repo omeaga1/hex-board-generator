@@ -79,25 +79,3 @@ export function getLayout(size: BoardSize): Layout {
   cache.set(size, layout)
   return layout
 }
-
-/** Hex ids in spiral order: outer ring clockwise from the top-left corner, then inward. */
-export function spiralOrder(layout: Layout): number[] {
-  const remaining = new Set(layout.hexes.map((h) => h.id))
-  const order: number[] = []
-  const cx = layout.width / 2
-  const cy = layout.height / 2
-  while (remaining.size) {
-    const ids = [...remaining]
-    const ring = ids.filter((id) => layout.hexes[id].neighbors.filter((n) => remaining.has(n)).length < 6)
-    const ang = (id: number) => {
-      const h = layout.hexes[id]
-      // start at top-left (angle -150°), go clockwise
-      let a = Math.atan2(h.y - cy, h.x - cx) + (5 * Math.PI) / 6 + 1e-6
-      while (a < 0) a += 2 * Math.PI
-      return a % (2 * Math.PI)
-    }
-    ring.sort((p, q) => ang(p) - ang(q))
-    for (const id of ring) { order.push(id); remaining.delete(id) }
-  }
-  return order
-}

@@ -394,12 +394,8 @@ const ICON: Record<Producing, [string, number, number]> = {
   mountains: ['f-peakicon', 0.62, 3.4],
 }
 
-export function emblem(kind: Producing | 'any', x: number, y: number, r: number): string {
-  if (kind === 'any') {
-    return `<circle cx="${f(x)}" cy="${f(y)}" r="${r}" fill="#f6efdc" stroke="#7a5532" stroke-width=".8"/>
-      <text x="${f(x)}" y="${f(y + r * 0.42)}" text-anchor="middle" font-size="${f(r * 1.25)}" font-weight="700" fill="#5a3a1e" class="num">?</text>`
-  }
+/** A small picture of a resource, centered on (x, y) and about 2r across, for 2:1 harbor badges. */
+export function resourceIcon(kind: Producing, x: number, y: number, r: number): string {
   const [id, sc, dy] = ICON[kind]
-  return `<circle cx="${f(x)}" cy="${f(y)}" r="${r}" fill="#fdf8ea" stroke="${PALETTE[kind][1]}" stroke-width="${f(r * 0.24)}"/>
-    ${use(id, x, y + (dy * r) / 6.5, (sc * r) / 6.5)}`
+  return use(id, x, y + (dy * r) / 6.5, (sc * r) / 6.5)
 }

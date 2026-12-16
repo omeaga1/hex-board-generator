@@ -45,40 +45,22 @@ export interface Harbor {
 
 export interface Options {
   size: BoardSize
-  numberMode: 'random' | 'spiral'
-  desert: 'random' | 'center' | 'edge'
+  /** 6s and 8s never sit on touching tiles */
   noAdjacent68: boolean
-  noAdjacent212: boolean
+  /** the same number never sits on two touching tiles */
   noSameNumberAdjacent: boolean
+  /** the same terrain never sits on two touching tiles */
   noSameResourceAdjacent: boolean
+  /** every resource gets a fair share of the good numbers */
   resourceEquity: boolean
-  maxIntersectionPips: number | null
-  harborNoOwnResource: boolean
-  /** this resource only gets low-probability numbers (2, 3, 11, 12) */
-  scarce: Producing | null
-  /** this resource only gets strong numbers (5, 6, 8, 9) */
-  rich: Producing | null
-  /** where 6s and 8s may go */
-  hotNumbers: 'anywhere' | 'coast' | 'inland'
-  /** wild mode: every 6 and 8 must touch another 6 or 8 */
-  clusterHot: boolean
 }
 
 export const DEFAULT_OPTIONS: Options = {
   size: '3-4',
-  numberMode: 'random',
-  desert: 'random',
   noAdjacent68: true,
-  noAdjacent212: false,
   noSameNumberAdjacent: true,
   noSameResourceAdjacent: false,
-  resourceEquity: false,
-  maxIntersectionPips: null,
-  harborNoOwnResource: false,
-  scarce: null,
-  rich: null,
-  hotNumbers: 'anywhere',
-  clusterHot: false,
+  resourceEquity: true,
 }
 
 export interface Board {
