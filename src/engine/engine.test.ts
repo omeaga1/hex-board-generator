@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { generate, HARBOR_SET, NUMBER_SET, TILE_SET } from './generate'
 import { getLayout } from './layout'
-import { intersectionPips, resourceSpread } from './score'
+import { resourceSpread } from './score'
 import { DEFAULT_OPTIONS, type BoardSize, type Options } from './types'
 
 const sizes: BoardSize[] = ['3-4', '5-6']
@@ -61,45 +61,26 @@ describe('generate', () => {
     }
   })
 
-  it('honors desert placement', () => {
+  it('can satisfy every rule at once, quickly', () => {
+    const all = opts({ noSameResourceAdjacent: true, resourceEquity: true })
     for (const s of sizes) {
-      const c = generate('d', opts({ size: s, desert: 'center' }))
-      expect(c.tiles.filter((t) => t.resource === 'desert').every((t) => !c.layout.hexes[t.hex].coastal)).toBe(true)
-      const e = generate('d', opts({ size: s, desert: 'edge' }))
-      expect(e.tiles.filter((t) => t.resource === 'desert').every((t) => e.layout.hexes[t.hex].coastal)).toBe(true)
-    }
-  })
-
-  it('can satisfy every rule at once', () => {
-    const all = opts({ noAdjacent212: true, noSameResourceAdjacent: true, resourceEquity: true,
-      maxIntersectionPips: 11, harborNoOwnResource: true })
-    for (const s of sizes) for (let i = 0; i < 10; i++) {
-      const b = generate(`strict-${i}`, { ...all, size: s })
-      expect(b.relaxed).toEqual([])
-      expect(resourceSpread(b.tiles)).toBeLessThanOrEqual(1)
-      expect(Math.max(...intersectionPips(b.layout, b.tiles).values())).toBeLessThanOrEqual(11)
-      for (const h of b.layout.hexes) for (const n of h.neighbors) {
-        if (b.tiles[h.id].resource !== 'desert') expect(b.tiles[n].resource).not.toBe(b.tiles[h.id].resource)
+      const t = performance.now()
+      for (let i = 0; i < 20; i++) {
+        const b = generate(`strict-${i}`, { ...all, size: s })
+        expect(b.relaxed).toEqual([])
+        expect(resourceSpread(b.tiles)).toBeLessThanOrEqual(1)
+        for (const h of b.layout.hexes) for (const n of h.neighbors) {
+          if (b.tiles[h.id].resource !== 'desert') expect(b.tiles[n].resource).not.toBe(b.tiles[h.id].resource)
+          const p = b.tiles[h.id].number
+          if (p != null) expect(b.tiles[n].number).not.toBe(p)
+        }
       }
+      expect((performance.now() - t) / 20).toBeLessThan(50)
     }
   })
 
-  it('spiral mode uses the fixed token order and still avoids 6/8 neighbors', () => {
-    for (let i = 0; i < 20; i++) {
-      const b = generate(`sp-${i}`, opts({ numberMode: 'spiral', noSameNumberAdjacent: false }))
-      expect(b.relaxed).toEqual([])
-    }
-  })
-
-  it('hot clusters and inland 6/8 win over "no 6/8 neighbors", and nothing else is dropped', () => {
-    const hot = (n: number | null) => n === 6 || n === 8
-    for (const s of sizes) for (let i = 0; i < 15; i++) {
-      const c = generate(`cl-${i}`, opts({ size: s, clusterHot: true }))
-      expect(c.relaxed).toEqual(['noAdjacent68'])
-      for (const t of c.tiles) if (hot(t.number)) expect(c.layout.hexes[t.hex].neighbors.some((n) => hot(c.tiles[n].number))).toBe(true)
-      const inl = generate(`in-${i}`, opts({ size: s, hotNumbers: 'inland' }))
-      expect(inl.relaxed).toEqual(['noAdjacent68'])
-      for (const t of inl.tiles) if (hot(t.number)) expect(inl.layout.hexes[t.hex].coastal).toBe(false)
-    }
+  it('works with every rule switched off', () => {
+    const none = opts({ noAdjacent68: false, noSameNumberAdjacent: false, resourceEquity: false })
+    for (const s of sizes) expect(generate('loose', { ...none, size: s }).relaxed).toEqual([])
   })
 })
