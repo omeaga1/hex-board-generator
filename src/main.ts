@@ -157,7 +157,10 @@ form.addEventListener('change', (e) => {
     draw(false)
     return
   }
+  const prev = options
   options = readForm()
+  // A new mode or player count changes the board's shape, so start again from the whole board.
+  if (prev.mode !== options.mode || prev.size !== options.size) zoom.reset()
   syncModeUi()
   draw(t.name !== 'revealFog')
 })
