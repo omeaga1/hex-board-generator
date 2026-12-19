@@ -1,7 +1,7 @@
 import { HEX_SIZE } from './engine/layout'
 import { pips, rankSpots } from './engine/score'
-import type { Board, HarborKind, Resource } from './engine/types'
-import { BASE, hexRng, paintTile, PALETTE, resourceIcon, terrainDefs } from './art'
+import type { Board, HarborKind, Resource, Tile } from './engine/types'
+import { BASE, fishIcon, fogArt, hexRng, landmarkArt, paintTile, PALETTE, resourceIcon, terrainDefs } from './art'
 
 export { BASE }
 
@@ -32,6 +32,8 @@ export const TEX: Record<TexKey, Tex> = {
   desert: { freq: '0.025 0.11', octaves: 3, scale: 0.9, elevation: 66, tint: { freq: '0.02', color: '#f6e6b8', amount: 0.5 } },
   sea: { freq: '0.02 0.07', octaves: 3, scale: 1.1, elevation: 68, tint: { freq: '0.008', color: '#1f6fae', amount: 0.5 } },
   sand: { freq: '0.25', octaves: 2, scale: 0.6, elevation: 68 },
+  gold: { freq: '0.06 0.1', octaves: 4, scale: 1.3, elevation: 62, tint: { freq: '0.03', color: '#f6cf4a', amount: 0.45 } },
+  lake: { freq: '0.25', octaves: 2, scale: 0.6, elevation: 68, tint: { freq: '0.02', color: '#8fd3f0', amount: 0.4 } },
 }
 
 export function textureFilter(id: string, t: Tex, seed: number, stitch = false): string {
@@ -96,6 +98,9 @@ const defs = () => `
   <linearGradient id="g-rim" x1="0" y1="0" x2="0" y2="1">
     <stop offset="0" stop-color="#2b5f8c"/><stop offset="1" stop-color="#173a5c"/>
   </linearGradient>
+  <linearGradient id="g-fog" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#b9c6d2"/><stop offset="1" stop-color="#7d8fa1"/>
+  </linearGradient>
   <filter id="landShadow" x="-10%" y="-10%" width="120%" height="120%">
     <feGaussianBlur in="SourceAlpha" stdDeviation="4"/><feOffset dx="2" dy="4"/>
     <feComponentTransfer><feFuncA type="linear" slope=".5"/></feComponentTransfer>
@@ -151,6 +156,13 @@ const inPoly = (poly: Pt[], q: Pt) => {
   return inside
 }
 
+/** A rectangular frame for island maps, which are laid out as a rectangle of sea. */
+function frameRect(points: Pt[], pad: number): Pt[] {
+  const xs = points.map((p) => p.x), ys = points.map((p) => p.y)
+  const x0 = Math.min(...xs) - pad, x1 = Math.max(...xs) + pad, y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad
+  return [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]
+}
+
 const P = (poly: Pt[]) => poly.map((p) => `${f(p.x)},${f(p.y)}`).join(' ')
 
 export interface RenderOpts { spots: boolean }
@@ -160,11 +172,17 @@ const PAD = 44 // width of the ocean band between the island's outermost corners
 export function renderBoard(b: Board, ro: RenderOpts): string {
   const { layout, tiles, harbors } = b
   const verts = [...layout.vertices.values()]
-  let land = '', tokens = '', ports = '', heat = ''
+  const islandMap = layout.shape.startsWith('sea')
+  const reveal = b.options.revealFog
+  const fogged = (t: Tile) => !!t.hidden && !reveal
+  // what is drawn as a tile: land, plus anything still under fog
+  const drawn = layout.hexes.filter((h) => tiles[h.id].resource !== 'sea' || fogged(tiles[h.id]))
+  let land = '', tokens = '', ports = '', heat = '', marks = '', grid = ''
 
   // ---- the ocean frame ----
-  const sea = frameHex(verts, PAD)
-  const rim = frameHex(verts, PAD + 7)
+  const frame = islandMap ? frameRect : frameHex
+  const sea = frame(verts, islandMap ? 40 : PAD)
+  const rim = frame(verts, (islandMap ? 40 : PAD) + 7)
   const xs = rim.map((p) => p.x), ys = rim.map((p) => p.y)
   const bx = Math.min(...xs) - 3, by = Math.min(...ys) - 3
   const bw = Math.max(...xs) + 3 - bx, bh = Math.max(...ys) + 3 - by
@@ -175,8 +193,8 @@ export function renderBoard(b: Board, ro: RenderOpts): string {
     <polygon points="${P(sea)}" fill="none" stroke="#9fd3f2" stroke-opacity=".55" stroke-width="1.2" stroke-linejoin="round"/>`
   // little painted wave marks over open water, kept clear of the coast
   const rnd = hexRng(layout.hexes.length * 977)
-  const nearLand = (q: Pt) => layout.hexes.some((h) => Math.hypot(h.x - q.x, h.y - q.y) < HEX_SIZE * 1.22)
-  const inSea = frameHex(verts, PAD - 7)
+  const nearLand = (q: Pt) => drawn.some((h) => Math.hypot(h.x - q.x, h.y - q.y) < HEX_SIZE * 1.22)
+  const inSea = frame(verts, (islandMap ? 40 : PAD) - 7)
   let waves = ''
   for (let y = by + 10; y < by + bh; y += 19) for (let x = bx + 10; x < bx + bw; x += 30) {
     const q = { x: x + (rnd() - 0.5) * 18, y: y + (rnd() - 0.5) * 8 }
@@ -186,10 +204,26 @@ export function renderBoard(b: Board, ro: RenderOpts): string {
   ocean += `<g stroke="#e6f5ff" stroke-width="1.1" stroke-opacity=".5">${waves}</g>`
 
   // ---- terrain tiles ----
-  layout.hexes.forEach((h, i) => {
+  let i = -1 // animation order counts only tiles that are drawn
+  layout.hexes.forEach((h) => {
     const t = tiles[h.id]
+    if (t.resource !== 'sea' || fogged(t)) i++
     const pts = hexPoints(h.x, h.y, HEX_SIZE - 1.4)
     const edge = hexPoints(h.x, h.y, HEX_SIZE - 3.2)
+    if (fogged(t)) {
+      land += `<g class="tile" style="animation-delay:${i * 12}ms">
+        <clipPath id="c${h.id}"><polygon points="${pts}"/></clipPath>
+        <polygon points="${pts}" fill="url(#g-fog)"/>
+        <g clip-path="url(#c${h.id})">${fogArt(h.x, h.y, hexRng(h.id * 53 + 7))}</g>
+        <polygon points="${edge}" fill="none" stroke="#e8eef3" stroke-width="1.6" stroke-opacity=".6" stroke-linejoin="round"/>
+      </g>`
+      return
+    }
+    if (t.resource === 'sea') {
+      if (islandMap) grid += `<polygon points="${pts}"${t.hidden ? ' stroke-dasharray="5 4" stroke-opacity=".55"' : ''}/>`
+      return
+    }
+    if (t.hidden) grid += `<polygon points="${pts}" stroke-dasharray="5 4" stroke-opacity=".55"/>`
     land += `<g class="tile" style="animation-delay:${i * 18}ms">
       <clipPath id="c${h.id}"><polygon points="${pts}"/></clipPath>
       <polygon points="${pts}" ${tex(t.resource, BASE[t.resource])}/>
@@ -199,6 +233,11 @@ export function renderBoard(b: Board, ro: RenderOpts): string {
       <polygon points="${edge}" fill="none" stroke="#f4e9cc" stroke-width="2.4" stroke-linejoin="round" stroke-opacity=".95"/>
       <polygon points="${pts}" fill="none" stroke="${PALETTE[t.resource][2]}" stroke-width="1" stroke-linejoin="round"/>
     </g>`
+    if (t.resource === 'lake') {
+      tokens += `<g class="token" style="animation-delay:${240 + i * 18}ms">
+        <rect x="${f(h.x - 22)}" y="${f(h.y + 18)}" width="44" height="15" rx="7.5" fill="url(#g-token)" stroke="#a88b55" stroke-width="1" filter="url(#shadow)"/>
+        <text x="${h.x}" y="${f(h.y + 29)}" text-anchor="middle" font-size="10" font-weight="700" fill="#1d1a16" class="num">2 3 11 12</text></g>`
+    }
     if (t.number != null) {
       const hot = t.number === 6 || t.number === 8
       const ink = hot ? '#b3201c' : '#1d1a16'
@@ -211,6 +250,33 @@ export function renderBoard(b: Board, ro: RenderOpts): string {
         <text x="${h.x}" y="${f(h.y + 5.6)}" text-anchor="middle" font-size="${hot ? 20 : 18}" font-weight="700" fill="${ink}" class="num">${t.number}</text>${dots}</g>`
     }
   })
+
+  // ---- landmarks and rivers ----
+  for (const l of b.landmarks) {
+    const h = layout.hexes[l.hex]
+    if (!fogged(tiles[l.hex])) marks += landmarkArt(l.kind, h.x, h.y)
+  }
+  for (const river of b.rivers) {
+    const pts = river.map((k) => layout.vertices.get(k)!).map((v) => `${f(v.x)},${f(v.y)}`).join(' ')
+    marks = `<polyline points="${pts}" fill="none" stroke="#1d5f93" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      <polyline points="${pts}" fill="none" stroke="#4fa8e0" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <polyline points="${pts}" fill="none" stroke="#d4efff" stroke-width="1" stroke-dasharray="3 7" stroke-linecap="round" opacity=".8"/>` + marks
+  }
+
+  // ---- fishing grounds: a shoal just off the coast with its own number ----
+  for (const fg of b.fisheries) {
+    const v = layout.vertices.get(fg.vertex)!, hex = layout.hexes[fg.hex]
+    const d = Math.hypot(v.x - hex.x, v.y - hex.y)
+    const px = v.x + ((v.x - hex.x) / d) * 20, py = v.y + ((v.y - hex.y) / d) * 20
+    const ang = (Math.atan2(v.y - hex.y, v.x - hex.x) * 180) / Math.PI + 90
+    const hot = fg.number === 6 || fg.number === 8
+    ports += `<g class="fishery">
+      <ellipse cx="${f(px)}" cy="${f(py)}" rx="25" ry="13" transform="rotate(${f(ang)} ${f(px)} ${f(py)})" fill="#7fd0e6" fill-opacity=".55" stroke="#d9f3fb" stroke-opacity=".8" stroke-dasharray="3 3"/>
+      ${fishIcon(px - 9, py - 1, 0.62)}
+      <circle cx="${f(px + 9)}" cy="${f(py)}" r="9" fill="url(#g-token)" stroke="#a88b55" stroke-width=".8" filter="url(#shadow)"/>
+      <text x="${f(px + 9)}" y="${f(py + 3.6)}" text-anchor="middle" font-size="11" font-weight="700" fill="${hot ? '#b3201c' : '#1d1a16'}" class="num">${fg.number}</text>
+    </g>`
+  }
 
   // ---- harbors: a moored ship with a trade badge, and two jetties to the settlement spots ----
   for (const hb of harbors) {
@@ -246,7 +312,8 @@ export function renderBoard(b: Board, ro: RenderOpts): string {
 
   // ---- best settlement spots ----
   if (ro.spots) {
-    const all = rankSpots(layout, tiles)
+    const seen = tiles.map((t) => (fogged(t) ? { ...t, number: null } : t))
+    const all = rankSpots(layout, seen)
     const max = all[0]?.pips ?? 1
     all.filter((s) => s.pips >= Math.max(6, max - 3)).forEach((s, rank) => {
       const t = s.pips / max
@@ -259,8 +326,9 @@ export function renderBoard(b: Board, ro: RenderOpts): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" role="img" aria-label="Generated board">
     <style>.num{font-family:Georgia,'Times New Roman',serif;font-variant-numeric:lining-nums}.ui{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}</style>
     ${defs()}${ocean}<g>${ports}</g>
-    <g filter="url(#landShadow)">${layout.hexes.map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE)}"/>`).join('')}</g>
-    <g fill="#5b4326">${layout.hexes.map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE + 0.6)}"/>`).join('')}</g>
-    <g filter="url(#printed)">${land}</g><g>${tokens}</g><g class="heat">${heat}</g>
+    <g fill="none" stroke="#cfeaff" stroke-opacity=".16" stroke-width="1">${grid}</g>
+    <g filter="url(#landShadow)">${drawn.map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE)}"/>`).join('')}</g>
+    <g fill="#5b4326">${drawn.map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE + 0.6)}"/>`).join('')}</g>
+    <g filter="url(#printed)">${land}</g><g>${marks}</g><g>${tokens}</g><g class="heat">${heat}</g>
   </svg>`
 }

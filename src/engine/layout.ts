@@ -1,24 +1,27 @@
-import type { BoardSize, Edge, Hex, Layout } from './types'
+import type { Edge, Hex, Layout, Shape } from './types'
 
 export const HEX_SIZE = 50 // center to corner
 const W = Math.sqrt(3) * HEX_SIZE
 const ROW_H = 1.5 * HEX_SIZE
 
-export const ROWS: Record<BoardSize, number[]> = {
-  '3-4': [3, 4, 5, 4, 3],
-  '5-6': [3, 4, 5, 6, 5, 4, 3],
+/** Hexes per row. Island maps are a rectangle of sea (rows alternate long and short). */
+export const ROWS: Record<Shape, number[]> = {
+  'base-3-4': [3, 4, 5, 4, 3],
+  'base-5-6': [3, 4, 5, 6, 5, 4, 3],
+  'sea-3-4': [9, 8, 9, 8, 9, 8, 9],
+  'sea-5-6': [10, 9, 10, 9, 10, 9, 10, 9, 10],
 }
 
-const HARBOR_COUNT: Record<BoardSize, number> = { '3-4': 9, '5-6': 11 }
+const HARBOR_COUNT: Record<Shape, number> = { 'base-3-4': 9, 'base-5-6': 11, 'sea-3-4': 9, 'sea-5-6': 11 }
 
 const key = (x: number, y: number) => `${Math.round(x * 10)},${Math.round(y * 10)}`
 
-const cache = new Map<BoardSize, Layout>()
+const cache = new Map<Shape, Layout>()
 
-export function getLayout(size: BoardSize): Layout {
-  const hit = cache.get(size)
+export function getLayout(shape: Shape): Layout {
+  const hit = cache.get(shape)
   if (hit) return hit
-  const rows = ROWS[size]
+  const rows = ROWS[shape]
   const widest = Math.max(...rows)
   const hexes: Hex[] = []
   const vertices: Layout['vertices'] = new Map()
@@ -71,11 +74,14 @@ export function getLayout(size: BoardSize): Layout {
   coast.sort((p, q) => p.angle - q.angle)
 
   // Spread harbors evenly around the coast, like the printed frame does.
-  const n = HARBOR_COUNT[size]
+  const n = HARBOR_COUNT[shape]
   const step = coast.length / n
   const harborSlots = Array.from({ length: n }, (_, i) => Math.floor(i * step + step / 2) % coast.length)
 
-  const layout: Layout = { size, hexes, vertices, coast, harborSlots, width, height }
-  cache.set(size, layout)
+  let center = 0
+  for (const h of hexes) if (Math.hypot(h.x - cx, h.y - cy) < Math.hypot(hexes[center].x - cx, hexes[center].y - cy)) center = h.id
+
+  const layout: Layout = { shape, hexes, vertices, coast, harborSlots, center, width, height }
+  cache.set(shape, layout)
   return layout
 }

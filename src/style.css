@@ -67,6 +67,12 @@ legend + * { clear: both; }
 .seg input:checked + span { background: var(--raise); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line2); }
 .seg input:focus-visible + span { outline: 2px solid var(--accent); }
 
+.select select { width: 100%; font: 600 .95rem var(--sans); color: var(--fg); background: var(--bg); border: 1px solid var(--line2); border-radius: 10px; padding: 10px 36px 10px 12px; appearance: none; -webkit-appearance: none; cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--accent) 50%), linear-gradient(135deg, var(--accent) 50%, transparent 50%);
+  background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+.select select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.note { margin: 8px 0 4px; font-size: .82rem; line-height: 1.4; color: var(--muted); }
+#fogRow[hidden] { display: none; }
 .switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; font-size: .92rem; color: #e4d8c2; cursor: pointer; }
 input[type=checkbox] { appearance: none; -webkit-appearance: none; flex: none; width: 40px; height: 24px; border-radius: 99px; background: rgba(255, 255, 255, .12); position: relative; cursor: pointer; transition: background .15s; margin: 0; }
 input[type=checkbox]::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #d8ccb6; transition: transform .15s; }
@@ -139,6 +145,7 @@ svg.animate .token { animation: drop .4s cubic-bezier(.2, .9, .3, 1) both; }
   input[type=checkbox]::after { width: 24px; height: 24px; }
   input[type=checkbox]:checked::after { transform: translateX(20px); }
   .seg span { padding: 12px 8px; font-size: 1rem; }
+  .select select { min-height: 48px; font-size: 1rem; }
   .sheet-actions button { min-height: 48px; }
   body.sheet-open { overflow: hidden; }
 }
