@@ -1,4 +1,6 @@
-import type { Layout, Producing, Tile } from './types'
+import type { Layout, Producing, Resource, Tile } from './types'
+
+const PRODUCING = new Set<Resource>(['forest', 'pasture', 'fields', 'hills', 'mountains'])
 
 /** Dots on a number token: how many of the 36 dice outcomes roll it. */
 export const pips = (n: number | null) => (n == null ? 0 : 6 - Math.abs(7 - n))
@@ -14,7 +16,7 @@ export function intersectionPips(layout: Layout, tiles: Tile[]): Map<string, num
 export function resourceAverages(tiles: Tile[]): Record<Producing, number> {
   const sum: Record<string, [number, number]> = {}
   for (const t of tiles) {
-    if (t.resource === 'desert') continue
+    if (!PRODUCING.has(t.resource)) continue
     const s = (sum[t.resource] ??= [0, 0])
     s[0] += pips(t.number)
     s[1]++
@@ -54,9 +56,10 @@ export function balance(layout: Layout, tiles: Tile[]): BalanceReport {
     const p = pips(t.number)
     total += p
     landTiles++
-    if (layout.hexes[t.hex].coastal) { coast += p; coastTiles++ }
+    const h = layout.hexes[t.hex]
+    if (h.coastal || h.neighbors.length < 6 || h.neighbors.some((n) => tiles[n].resource === 'sea')) { coast += p; coastTiles++ }
   }
-  const coastShare = coast / total - coastTiles / landTiles
+  const coastShare = landTiles === coastTiles ? 0 : coast / total - coastTiles / landTiles
   const hotRate = hotPairs / landTiles // strong pairs per numbered tile, so both board sizes compare fairly
   const raw = 100
     - 25 * Math.max(0, spread - 0.75)
@@ -72,7 +75,7 @@ export function rankSpots(layout: Layout, tiles: Tile[]) {
   return [...layout.vertices.entries()]
     .map(([key, v]) => ({
       key, x: v.x, y: v.y, pips: ip.get(key)!,
-      variety: new Set(v.hexes.map((h) => tiles[h].resource).filter((r) => r !== 'desert')).size,
+      variety: new Set(v.hexes.map((h) => tiles[h].resource).filter((r) => PRODUCING.has(r) || r === 'gold')).size,
     }))
     .sort((a, b) => b.pips - a.pips || b.variety - a.variety)
 }

@@ -11,6 +11,14 @@ describe('url state', () => {
     expect(parseHash(serializeHash(s))).toEqual(s)
   })
 
+  it('round-trips the game mode and rejects unknown ones', () => {
+    const options: Options = { ...DEFAULT_OPTIONS, mode: 'explorers-pirates', revealFog: true }
+    const s = { seed: 'fog-1', options, heatmap: false }
+    expect(serializeHash(s)).toBe('#seed=fog-1&mode=explorers-pirates&revealFog=1')
+    expect(parseHash(serializeHash(s))).toEqual(s)
+    expect(parseHash('#seed=a&mode=<script>').options.mode).toBe('base')
+  })
+
   it('leaves defaults out of the link', () => {
     expect(serializeHash({ seed: 'abc', options: DEFAULT_OPTIONS, heatmap: false })).toBe('#seed=abc')
   })

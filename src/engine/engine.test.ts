@@ -10,23 +10,23 @@ const sorted = <T,>(a: T[]) => [...a].sort()
 
 describe('layouts', () => {
   it('has the right hex counts', () => {
-    expect(getLayout('3-4').hexes.length).toBe(19)
-    expect(getLayout('5-6').hexes.length).toBe(30)
+    expect(getLayout('base-3-4').hexes.length).toBe(19)
+    expect(getLayout('base-5-6').hexes.length).toBe(30)
   })
   it('center hex of the 3-4 board has six neighbors', () => {
-    expect(getLayout('3-4').hexes[9].neighbors.length).toBe(6)
+    expect(getLayout('base-3-4').hexes[9].neighbors.length).toBe(6)
   })
   it('component sets match hex counts', () => {
     for (const s of sizes) {
       const deserts = TILE_SET[s].filter((r) => r === 'desert').length
-      expect(TILE_SET[s].length).toBe(getLayout(s).hexes.length)
+      expect(TILE_SET[s].length).toBe(getLayout(`base-${s}`).hexes.length)
       expect(NUMBER_SET[s].length).toBe(TILE_SET[s].length - deserts)
-      expect(HARBOR_SET[s].length).toBe(getLayout(s).harborSlots.length)
+      expect(HARBOR_SET[s].length).toBe(getLayout(`base-${s}`).harborSlots.length)
     }
   })
   it('harbor slots are distinct coast edges', () => {
     for (const s of sizes) {
-      const slots = getLayout(s).harborSlots
+      const slots = getLayout(`base-${s}`).harborSlots
       expect(new Set(slots).size).toBe(slots.length)
     }
   })
