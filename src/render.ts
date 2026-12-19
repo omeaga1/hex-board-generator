@@ -1,14 +1,15 @@
 import { HEX_SIZE } from './engine/layout'
 import { pips, rankSpots } from './engine/score'
 import type { Board, HarborKind, Resource } from './engine/types'
-import { BASE, emblem, hexRng, paintTile, terrainDefs } from './art'
-import type { ArtSlot, CustomArt } from './customArt'
+import { BASE, hexRng, paintTile, PALETTE, resourceIcon, terrainDefs } from './art'
 
 export { BASE }
 
 /*
- * Board renderer. Each tile is a fine noise texture (baked once at startup on fast paths) under the
- * hand-painted landscape from ./art, or the player's own image when they've loaded one.
+ * Board renderer, drawn to look like the printed cardboard pieces of a hex-tile board game on a table:
+ * die-cut terrain tiles with a light printed edge, round cardboard number tokens, and a hexagonal
+ * ocean frame with harbors. Each tile is a fine noise texture (baked once at startup on fast paths)
+ * under the hand-painted landscape from ./art.
  */
 
 interface Tex {
@@ -78,38 +79,35 @@ function tex(k: TexKey, base: string): string {
   return baked?.[k] ? `fill="url(#p-${k})"` : `fill="${base}" filter="url(#t-${k})"`
 }
 
-const defs = (art: CustomArt) => `
+const defs = () => `
 <defs>
   ${texDefs()}
   ${terrainDefs()}
-  <radialGradient id="g-token" cx="42%" cy="34%" r="72%">
-    <stop offset="0" stop-color="#fdf9ef"/><stop offset=".7" stop-color="#f1e8d3"/><stop offset="1" stop-color="#d8c8a2"/>
+  <radialGradient id="g-token" cx="40%" cy="32%" r="75%">
+    <stop offset="0" stop-color="#fbf1d8"/><stop offset=".65" stop-color="#f0dfb6"/><stop offset="1" stop-color="#d9c08a"/>
   </radialGradient>
-  <filter id="bevel" x="-5%" y="-5%" width="110%" height="110%">
-    <feGaussianBlur in="SourceAlpha" stdDeviation="2.2" result="b"/>
-    <feSpecularLighting in="b" surfaceScale="3" specularConstant=".55" specularExponent="18" lighting-color="#fff6e0" result="spec">
-      <feDistantLight azimuth="225" elevation="40"/>
-    </feSpecularLighting>
-    <feComposite in="spec" in2="SourceAlpha" operator="in"/>
-  </filter>
+  <linearGradient id="g-bevel" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/>
+    <stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".28"/>
+  </linearGradient>
+  <radialGradient id="g-deep" cx="50%" cy="50%" r="60%">
+    <stop offset=".55" stop-color="#1d6fa8" stop-opacity="0"/><stop offset="1" stop-color="#0b3459" stop-opacity=".55"/>
+  </radialGradient>
+  <linearGradient id="g-rim" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#2b5f8c"/><stop offset="1" stop-color="#173a5c"/>
+  </linearGradient>
   <filter id="landShadow" x="-10%" y="-10%" width="120%" height="120%">
-    <feGaussianBlur in="SourceAlpha" stdDeviation="5"/><feOffset dx="3" dy="5"/>
-    <feComponentTransfer><feFuncA type="linear" slope=".55"/></feComponentTransfer>
+    <feGaussianBlur in="SourceAlpha" stdDeviation="4"/><feOffset dx="2" dy="4"/>
+    <feComponentTransfer><feFuncA type="linear" slope=".5"/></feComponentTransfer>
   </filter>
-  <filter id="shallows" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="9"/></filter>
-  <radialGradient id="g-deep" cx="50%" cy="50%" r="50%">
-    <stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#0b3a66" stop-opacity=".55"/>
-  </radialGradient>
+  <filter id="printed" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <!-- soften the colors a touch and warm them, like ink printed on cardboard -->
+    <feColorMatrix type="saturate" values=".8"/>
+    <feComponentTransfer><feFuncR type="linear" slope="1.02" intercept=".02"/><feFuncG type="linear" slope="1" intercept=".01"/><feFuncB type="linear" slope=".94"/></feComponentTransfer>
+  </filter>
   <filter id="shadow" x="-40%" y="-40%" width="180%" height="180%">
-    <feDropShadow dx="0" dy="1.6" stdDeviation="1.6" flood-color="#000" flood-opacity=".45"/>
+    <feDropShadow dx="0" dy="1.8" stdDeviation="1.4" flood-color="#000" flood-opacity=".5"/>
   </filter>
-  <filter id="inner" x="-5%" y="-5%" width="110%" height="110%">
-    <feGaussianBlur in="SourceAlpha" stdDeviation="3" result="b"/>
-    <feComposite in="SourceAlpha" in2="b" operator="arithmetic" k2="1" k3="-1" result="edge"/>
-    <feFlood flood-color="#000" flood-opacity=".22"/><feComposite in2="edge" operator="in"/>
-  </filter>
-  ${(Object.entries(art) as [ArtSlot, string][]).filter(([k]) => k !== 'sea').map(([k, url]) =>
-    `<image id="ci-${k}" href="${url}" width="100" height="100" preserveAspectRatio="xMidYMid slice"/>`).join('')}
 </defs>`
 
 const f = (n: number) => n.toFixed(1)
@@ -125,181 +123,144 @@ const RATIO: Record<HarborKind, string> = {
 }
 
 type Pt = { x: number; y: number }
-const cross = (o: Pt, a: Pt, b: Pt) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
 
-/** Convex hull, counter-clockwise in screen space (monotone chain). */
-function convexHull(points: Pt[]): Pt[] {
-  const p = [...points].sort((a, b) => a.x - b.x || a.y - b.y)
-  const lower: Pt[] = [], upper: Pt[] = []
-  for (const q of p) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0.01) lower.pop(); lower.push(q) }
-  for (const q of p.reverse()) { while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0.01) upper.pop(); upper.push(q) }
-  return lower.slice(0, -1).concat(upper.slice(0, -1))
-}
-
-/** Push every edge of a convex polygon outward by d. */
-function grow(poly: Pt[], d: number): Pt[] {
-  const c = poly.reduce((s, p) => ({ x: s.x + p.x / poly.length, y: s.y + p.y / poly.length }), { x: 0, y: 0 })
-  const normal = (a: Pt, b: Pt) => {
-    const l = Math.hypot(b.x - a.x, b.y - a.y)
-    let n = { x: (b.y - a.y) / l, y: -(b.x - a.x) / l }
-    if (n.x * ((a.x + b.x) / 2 - c.x) + n.y * ((a.y + b.y) / 2 - c.y) < 0) n = { x: -n.x, y: -n.y }
-    return n
-  }
-  return poly.map((p, i) => {
-    const n1 = normal(poly[(i - 1 + poly.length) % poly.length], p)
-    const n2 = normal(p, poly[(i + 1) % poly.length])
-    const k = d / (1 + n1.x * n2.x + n1.y * n2.y)
-    return { x: p.x + (n1.x + n2.x) * k, y: p.y + (n1.y + n2.y) * k }
+/**
+ * The frame: a hexagon (flat on top) around the island, like the six printed frame pieces.
+ * Each side sits `pad` units outside the island's furthest corner in that direction.
+ */
+function frameHex(points: Pt[], pad: number): Pt[] {
+  const dirs = [-90, -30, 30, 90, 150, 210].map((d) => (d * Math.PI) / 180)
+  const lines = dirs.map((a) => {
+    const n = { x: Math.cos(a), y: Math.sin(a) }
+    return { n, d: Math.max(...points.map((p) => p.x * n.x + p.y * n.y)) + pad }
+  })
+  // corner between consecutive sides: solve n1·p = d1, n2·p = d2
+  return lines.map((l1, i) => {
+    const l2 = lines[(i + 1) % 6]
+    const det = l1.n.x * l2.n.y - l1.n.y * l2.n.x
+    return { x: (l1.d * l2.n.y - l2.d * l1.n.y) / det, y: (l1.n.x * l2.d - l2.n.x * l1.d) / det }
   })
 }
 
-const inConvex = (poly: Pt[], q: Pt) => {
-  let sign = 0
-  for (let i = 0; i < poly.length; i++) {
-    const s = Math.sign(cross(poly[i], poly[(i + 1) % poly.length], q))
-    if (s === 0) continue
-    if (sign === 0) sign = s
-    else if (s !== sign) return false
+const inPoly = (poly: Pt[], q: Pt) => {
+  let inside = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j]
+    if ((a.y > q.y) !== (b.y > q.y) && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) inside = !inside
   }
-  return true
+  return inside
 }
 
 const P = (poly: Pt[]) => poly.map((p) => `${f(p.x)},${f(p.y)}`).join(' ')
 
-export interface RenderOpts { heatmap: boolean; facedown: boolean; art?: CustomArt }
+export interface RenderOpts { spots: boolean }
 
-const FRAME = 56 // width of the sea band between the island and the wooden frame
+const PAD = 44 // width of the ocean band between the island's outermost corners and the frame
 
 export function renderBoard(b: Board, ro: RenderOpts): string {
   const { layout, tiles, harbors } = b
-  const art = ro.art ?? {}
-  const cx = layout.width / 2
-  const cy = layout.height / 2
+  const verts = [...layout.vertices.values()]
   let land = '', tokens = '', ports = '', heat = ''
 
-  // ---- the sea frame: a band of ocean inside a wooden rim, like the printed frame pieces ----
-  const hull = convexHull([...layout.vertices.values()])
-  const seaPoly = grow(hull, FRAME + 4)
-  const rimOuter = grow(hull, FRAME + 7)
-  const xs = rimOuter.map((p) => p.x), ys = rimOuter.map((p) => p.y)
-  const bx = Math.min(...xs) - 2, by = Math.min(...ys) - 2
-  const bw = Math.max(...xs) + 2 - bx, bh = Math.max(...ys) + 2 - by
-  const coastal = layout.hexes.filter((h) => h.coastal)
+  // ---- the ocean frame ----
+  const sea = frameHex(verts, PAD)
+  const rim = frameHex(verts, PAD + 7)
+  const xs = rim.map((p) => p.x), ys = rim.map((p) => p.y)
+  const bx = Math.min(...xs) - 3, by = Math.min(...ys) - 3
+  const bw = Math.max(...xs) + 3 - bx, bh = Math.max(...ys) + 3 - by
 
-  let sea = `<clipPath id="seaClip"><polygon points="${P(seaPoly)}"/></clipPath>`
-  if (art.sea) {
-    sea += `<image href="${art.sea}" x="${f(bx)}" y="${f(by)}" width="${f(bw)}" height="${f(bh)}" preserveAspectRatio="xMidYMid slice" clip-path="url(#seaClip)"/>`
-  } else {
-    sea += `<polygon points="${P(seaPoly)}" ${tex('sea', '#2f8fd0')}/>
-      <g clip-path="url(#seaClip)">
-        <rect x="${f(bx)}" y="${f(by)}" width="${f(bw)}" height="${f(bh)}" fill="url(#g-deep)"/>
-        <g fill="#56d0d6" fill-opacity=".6" filter="url(#shallows)">${coastal.map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE * 1.32)}"/>`).join('')}</g>
-      </g>`
-    // painted wave crests scattered over open water
-    const rnd = hexRng(layout.hexes.length * 977)
-    let w1 = '', w2 = ''
-    for (let y = by + 8; y < by + bh; y += 17) for (let x = bx + 8; x < bx + bw; x += 26) {
-      const q = { x: x + (rnd() - 0.5) * 16, y: y + (rnd() - 0.5) * 8 }
-      if (!inConvex(grow(hull, FRAME - 6), q) || inConvex(grow(hull, 14), q)) continue
-      const s = (0.7 + rnd() * 0.6).toFixed(2)
-      const u = `<use href="#wave" transform="translate(${f(q.x)} ${f(q.y)}) scale(${s})"/>`
-      if (rnd() < 0.5) w1 += u; else w2 += u
-    }
-    sea += `<g stroke="#eaf7ff" stroke-width="1.2" stroke-opacity=".6">${w1}</g><g stroke="#0d4f86" stroke-width="1.1" stroke-opacity=".35">${w2}</g>`
+  let ocean = `<polygon points="${P(rim)}" fill="url(#g-rim)" stroke="#0d2338" stroke-width="2" stroke-linejoin="round"/>
+    <polygon points="${P(sea)}" ${tex('sea', '#2f86c4')}/>
+    <polygon points="${P(sea)}" fill="url(#g-deep)"/>
+    <polygon points="${P(sea)}" fill="none" stroke="#9fd3f2" stroke-opacity=".55" stroke-width="1.2" stroke-linejoin="round"/>`
+  // little painted wave marks over open water, kept clear of the coast
+  const rnd = hexRng(layout.hexes.length * 977)
+  const nearLand = (q: Pt) => layout.hexes.some((h) => Math.hypot(h.x - q.x, h.y - q.y) < HEX_SIZE * 1.22)
+  const inSea = frameHex(verts, PAD - 7)
+  let waves = ''
+  for (let y = by + 10; y < by + bh; y += 19) for (let x = bx + 10; x < bx + bw; x += 30) {
+    const q = { x: x + (rnd() - 0.5) * 18, y: y + (rnd() - 0.5) * 8 }
+    if (!inPoly(inSea, q) || nearLand(q)) continue
+    waves += `<use href="#wave" transform="translate(${f(q.x)} ${f(q.y)}) scale(${(0.7 + rnd() * 0.5).toFixed(2)})"/>`
   }
-  const rim = `<g fill="none" stroke-linejoin="round">
-      <polygon points="${P(grow(hull, FRAME + 3.5))}" stroke="#2c1a0c" stroke-width="9"/>
-      <polygon points="${P(grow(hull, FRAME + 3.5))}" stroke="#875a31" stroke-width="6.4"/>
-      <polygon points="${P(grow(hull, FRAME + 2))}" stroke="#a97445" stroke-width="1.4" stroke-opacity=".9"/>
-      <polygon points="${P(grow(hull, FRAME + 5))}" stroke="#5c3a1c" stroke-width=".9"/>
-      <polygon points="${P(grow(hull, FRAME + 0.6))}" stroke="#e0b27a" stroke-width=".7" stroke-opacity=".8"/>
-    </g>`
-  const sand = `<g ${tex('sand', '#f1dca2')}>${coastal.map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE * 1.09)}"/>`).join('')}</g>`
-  const surf = `<g fill="none" stroke="#e9f1f2" stroke-opacity=".4" stroke-width="2.5">${coastal
-    .map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE * 1.15)}"/>`).join('')}</g>`
+  ocean += `<g stroke="#e6f5ff" stroke-width="1.1" stroke-opacity=".5">${waves}</g>`
 
+  // ---- terrain tiles ----
   layout.hexes.forEach((h, i) => {
     const t = tiles[h.id]
-    const pts = hexPoints(h.x, h.y, HEX_SIZE - 0.5)
-    const face = art[t.resource]
-      ? `<g clip-path="url(#c${h.id})"><use href="#ci-${t.resource}" x="${f(h.x - 50)}" y="${f(h.y - 50)}"/></g>`
-      : `<polygon points="${pts}" ${tex(t.resource, BASE[t.resource])}/>
-        <polygon points="${pts}" fill="url(#pg-${t.resource})" opacity=".55"/>
-        <g clip-path="url(#c${h.id})">${paintTile(t.resource, h.x, h.y, h.id * 131 + tiles.length * 31)}</g>`
-    land += `<g class="tile" style="animation-delay:${i * 22}ms">
+    const pts = hexPoints(h.x, h.y, HEX_SIZE - 1.4)
+    const edge = hexPoints(h.x, h.y, HEX_SIZE - 3.2)
+    land += `<g class="tile" style="animation-delay:${i * 18}ms">
       <clipPath id="c${h.id}"><polygon points="${pts}"/></clipPath>
-      ${face}
-      <polygon points="${pts}" fill="#000" filter="url(#inner)"/>
-      <polygon points="${pts}" fill="#000" filter="url(#bevel)" style="mix-blend-mode:screen" opacity=".9"/>
-      <polygon points="${pts}" fill="none" stroke="#f3ead2" stroke-opacity=".9" stroke-width="1.6" stroke-linejoin="round"/>
-      <g class="back"><polygon points="${pts}" fill="#2a2f36" stroke="#efe6cf" stroke-opacity=".6" stroke-width="1.6"/>
-        <polygon points="${hexPoints(h.x, h.y, HEX_SIZE * 0.72)}" fill="none" stroke="#c8a96a" stroke-opacity=".5" stroke-width="1"/>
-        <circle cx="${h.x}" cy="${h.y}" r="3" fill="#c8a96a" fill-opacity=".6"/></g>
+      <polygon points="${pts}" ${tex(t.resource, BASE[t.resource])}/>
+      <polygon points="${pts}" fill="url(#pg-${t.resource})" opacity=".5"/>
+      <g clip-path="url(#c${h.id})">${paintTile(t.resource, h.x, h.y, h.id * 131 + tiles.length * 31)}</g>
+      <polygon points="${pts}" fill="url(#g-bevel)"/>
+      <polygon points="${edge}" fill="none" stroke="#f4e9cc" stroke-width="2.4" stroke-linejoin="round" stroke-opacity=".95"/>
+      <polygon points="${pts}" fill="none" stroke="${PALETTE[t.resource][2]}" stroke-width="1" stroke-linejoin="round"/>
     </g>`
     if (t.number != null) {
       const hot = t.number === 6 || t.number === 8
-      const ink = hot ? '#a11d1d' : '#1f1d1a'
+      const ink = hot ? '#b3201c' : '#1d1a16'
       const p = pips(t.number)
       let dots = ''
-      for (let k = 0; k < p; k++) dots += `<circle cx="${f(h.x + (k - (p - 1) / 2) * 3.8)}" cy="${f(h.y + 10.5)}" r="1.3" fill="${ink}"/>`
-      tokens += `<g class="token" style="animation-delay:${300 + i * 22}ms">
-        <circle cx="${h.x}" cy="${f(h.y + 1.8)}" r="17" fill="#9c875c" filter="url(#shadow)"/>
-        <circle cx="${h.x}" cy="${h.y}" r="17" fill="url(#g-token)" stroke="#a8936a" stroke-width=".6"/>
-        <circle cx="${h.x}" cy="${h.y}" r="14.8" fill="none" stroke="#bda97f" stroke-width=".7"/>
-        <path d="M${f(h.x - 12)} ${f(h.y - 8)}a14.5 14.5 0 0 1 20-4" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1.1" stroke-linecap="round"/>
-        <text x="${h.x}" y="${f(h.y + 4.6)}" text-anchor="middle" font-size="${hot ? 18.5 : 16}" font-weight="700" fill="${ink}" class="num">${t.number}</text>${dots}</g>`
+      for (let k = 0; k < p; k++) dots += `<circle cx="${f(h.x + (k - (p - 1) / 2) * 4.2)}" cy="${f(h.y + 12.2)}" r="1.55" fill="${ink}"/>`
+      tokens += `<g class="token" style="animation-delay:${240 + i * 18}ms">
+        <circle cx="${h.x}" cy="${h.y}" r="19.5" fill="url(#g-token)" stroke="#a88b55" stroke-width="1" filter="url(#shadow)"/>
+        <circle cx="${h.x}" cy="${h.y}" r="17" fill="none" stroke="#c9ad73" stroke-width=".6"/>
+        <text x="${h.x}" y="${f(h.y + 5.6)}" text-anchor="middle" font-size="${hot ? 20 : 18}" font-weight="700" fill="${ink}" class="num">${t.number}</text>${dots}</g>`
     }
   })
 
+  // ---- harbors: a moored ship with a trade badge, and two jetties to the settlement spots ----
   for (const hb of harbors) {
     const a = layout.vertices.get(hb.edge.a)!
     const c = layout.vertices.get(hb.edge.b)!
-    const mx = (a.x + c.x) / 2
-    const my = (a.y + c.y) / 2
-    const d = Math.hypot(mx - cx, my - cy)
-    const ox = (mx - cx) / d, oy = (my - cy) / d
-    // the ship's picture spans about y-25..y+12 around its anchor, so center that box 34 units offshore
-    const px = mx + ox * 34
-    const py = my + oy * 34 + 6.5
+    const hex = layout.hexes[hb.edge.hex]
+    const mx = (a.x + c.x) / 2, my = (a.y + c.y) / 2
+    const d = Math.hypot(mx - hex.x, my - hex.y)
+    const ox = (mx - hex.x) / d, oy = (my - hex.y) / d // outward, square to the coast edge
+    const px = mx + ox * 29, py = my + oy * 29
     for (const v of [a, c]) {
-      // weathered timber jetty out to the moored ship
-      const len = Math.hypot(px - v.x, py + 2 - v.y)
-      const ux = (px - v.x) / len, uy = (py + 2 - v.y) / len
-      const nx = -uy * 2.6, ny = ux * 2.6
+      const len = Math.hypot(px - v.x, py - v.y)
+      const ux = (px - v.x) / len, uy = (py - v.y) / len
+      const nx = -uy * 2.4, ny = ux * 2.4
       const end = len - 13
-      if (end <= 4) continue
-      ports += `<polygon points="${f(v.x + nx)},${f(v.y + ny)} ${f(v.x + ux * end + nx)},${f(v.y + uy * end + ny)} ${f(v.x + ux * end - nx)},${f(v.y + uy * end - ny)} ${f(v.x - nx)},${f(v.y - ny)}" fill="#7a5c3b" stroke="#3e2f1f" stroke-width=".6"/>`
-      for (let s = 4; s < end; s += 3.2) {
+      if (end <= 3) continue
+      ports += `<polygon points="${f(v.x + nx)},${f(v.y + ny)} ${f(v.x + ux * end + nx)},${f(v.y + uy * end + ny)} ${f(v.x + ux * end - nx)},${f(v.y + uy * end - ny)} ${f(v.x - nx)},${f(v.y - ny)}" fill="#8a6640" stroke="#3e2b17" stroke-width=".7"/>`
+      for (let s = 3; s < end; s += 3.4) {
         const qx = v.x + ux * s, qy = v.y + uy * s
-        ports += `<line x1="${f(qx - nx)}" y1="${f(qy - ny)}" x2="${f(qx + nx)}" y2="${f(qy + ny)}" stroke="#3e2f1f" stroke-opacity=".55" stroke-width=".5"/>`
+        ports += `<line x1="${f(qx - nx)}" y1="${f(qy - ny)}" x2="${f(qx + nx)}" y2="${f(qy + ny)}" stroke="#3e2b17" stroke-opacity=".5" stroke-width=".5"/>`
       }
     }
-    const flip = ox < -0.05 ? -1 : 1
-    const vessel = art.harbor
-      ? `<use href="#ci-harbor" transform="translate(-15 -27) scale(.3)"/>${emblem(hb.kind, 12, -24, 5)}`
-      : `<g transform="scale(${flip * 0.85} .85)"><use href="#ship"/></g>${emblem(hb.kind, 0, -17.8, 7)}`
+    const ring = hb.kind === 'any' ? '#6b4a2a' : PALETTE[hb.kind][1]
+    const icon = hb.kind === 'any'
+      ? `<text x="0" y="-1.4" text-anchor="middle" font-size="11" font-weight="700" fill="#5a3a1e" class="num">?</text>`
+      : resourceIcon(hb.kind, 0, -5.2, 7)
     ports += `<g class="harbor" transform="translate(${f(px)} ${f(py)})">
-      <g filter="url(#shadow)">${vessel}</g>
-      <rect x="-11" y="3" width="22" height="9.5" rx="2.6" fill="#f6efdc" stroke="#6b4a2a" stroke-width=".7"/>
-      <text x="0" y="10.6" text-anchor="middle" font-size="7.6" font-weight="700" letter-spacing=".4" fill="#3b2614" class="ui">${RATIO[hb.kind]}</text>
+      <circle r="15" fill="#f7eedb" stroke="${ring}" stroke-width="3" filter="url(#shadow)"/>
+      ${icon}
+      <text x="0" y="10" text-anchor="middle" font-size="8.6" font-weight="800" fill="#2c1d0e" class="ui">${RATIO[hb.kind]}</text>
     </g>`
   }
 
-  if (ro.heatmap) {
+  // ---- best settlement spots ----
+  if (ro.spots) {
     const all = rankSpots(layout, tiles)
     const max = all[0]?.pips ?? 1
-    const spots = all.filter((s) => s.pips >= Math.max(6, max - 4))
-    spots.forEach((s, rank) => {
+    all.filter((s) => s.pips >= Math.max(6, max - 3)).forEach((s, rank) => {
       const t = s.pips / max
-      heat += `<circle cx="${s.x}" cy="${s.y}" r="${(4 + t * 6).toFixed(1)}" fill="hsl(${40 - t * 40} 90% ${58 - t * 10}%)" fill-opacity="${(0.45 + t * 0.5).toFixed(2)}" stroke="#111" stroke-width=".8"/>`
-      if (rank < 5) heat += `<text x="${s.x}" y="${s.y + 3.2}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#111" class="ui">${s.pips}</text>`
+      heat += `<circle cx="${f(s.x)}" cy="${f(s.y)}" r="${(5.5 + t * 4).toFixed(1)}" fill="hsl(${40 - t * 40} 92% ${58 - t * 8}%)" stroke="#111" stroke-width="1"/>`
+      if (rank < 6) heat += `<text x="${f(s.x)}" y="${f(s.y + 3.3)}" text-anchor="middle" font-size="9" font-weight="800" fill="#111" class="ui">${s.pips}</text>`
     })
   }
 
   const vb = `${f(bx)} ${f(by)} ${f(bw)} ${f(bh)}`
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" role="img" aria-label="Generated board" class="${ro.facedown ? 'facedown' : ''}">
-    <style>.num{font-family:'Cormorant Garamond',Georgia,serif;font-feature-settings:'lnum' 1;font-variant-numeric:lining-nums}.ui{font-family:Inter,system-ui,sans-serif}</style>
-    ${defs(art)}${sea}${rim}${surf}${sand}<g>${ports}</g>
-    <g filter="url(#landShadow)">${layout.hexes.map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE)}"/>`).join('')}</g><g>${land}</g><g>${tokens}</g><g class="heat">${heat}</g>
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" role="img" aria-label="Generated board">
+    <style>.num{font-family:Georgia,'Times New Roman',serif;font-variant-numeric:lining-nums}.ui{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}</style>
+    ${defs()}${ocean}<g>${ports}</g>
+    <g filter="url(#landShadow)">${layout.hexes.map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE)}"/>`).join('')}</g>
+    <g fill="#5b4326">${layout.hexes.map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE + 0.6)}"/>`).join('')}</g>
+    <g filter="url(#printed)">${land}</g><g>${tokens}</g><g class="heat">${heat}</g>
   </svg>`
 }
