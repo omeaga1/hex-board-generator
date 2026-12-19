@@ -1,5 +1,5 @@
 import { randomSeed } from './engine/rng'
-import { DEFAULT_OPTIONS, type Options } from './engine/types'
+import { DEFAULT_OPTIONS, MODES, type Options } from './engine/types'
 
 // Shared links are untrusted input: anything in the hash may be hand-edited or
 // from an older version of the app. Every value is checked against what the
@@ -26,6 +26,8 @@ export function parseOptions(q: URLSearchParams): Options {
       if (v === '1' || v === '0') set(k, (v === '1') as never)
     } else if (k === 'size' && SIZES.includes(v)) {
       set(k, v as Options['size'])
+    } else if (k === 'mode' && (MODES as readonly string[]).includes(v)) {
+      set(k, v as Options['mode'])
     }
   }
   return o

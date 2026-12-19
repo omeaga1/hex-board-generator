@@ -34,6 +34,9 @@ export const PALETTE: Record<Resource, [string, string, string]> = {
   hills: ['#e98050', '#cc5a31', '#973818'],
   mountains: ['#a9b3bf', '#87929f', '#5a6573'],
   desert: ['#f8e9bf', '#ecd497', '#cfae66'],
+  gold: ['#ffe27a', '#e9b730', '#a8780f'],
+  lake: ['#8fd3f0', '#45a6dc', '#1f6ca3'],
+  sea: ['#5fb0e0', '#2f86c4', '#1b5d93'],
 }
 
 export const BASE: Record<Resource, string> = Object.fromEntries(
@@ -378,7 +381,99 @@ function desert(x: number, y: number, rnd: Rnd): string {
   return s
 }
 
-const SCENES: Record<Resource, (x: number, y: number, rnd: Rnd) => string> = { forest, pasture, fields, hills, mountains, desert }
+/** Gold field: ochre rock with a stream panning down past glinting nuggets and a mine entrance. */
+function gold(x: number, y: number, rnd: Rnd): string {
+  let s = strokes(rnd, x, y, 26, ['#fff0a8', '#b8860f', '#f4c64a'], { len: [8, 18], w: [1.2, 2.6], op: [0.25, 0.5] })
+  const rocks: [number, number, number, number][] = [[-26, -14, 24, 22], [22, -22, 26, 26], [-30, 30, 20, 16], [28, 30, 22, 18]]
+  for (const [dx, dy, w, h] of rocks) s += mound(x + dx + (rnd() - 0.5) * 4, y + dy, w, h, '#f2c757', '#9c6b12', '#fff1b0')
+  // the stream
+  const sx = x - 40, sy = y - 44
+  s += `<path d="M${f(sx)} ${f(sy)}C${f(x - 4)} ${f(y - 30)} ${f(x - 30)} ${f(y + 2)} ${f(x + 2)} ${f(y + 22)}S${f(x + 30)} ${f(y + 38)} ${f(x + 44)} ${f(y + 58)}" fill="none" stroke="#2f86c4" stroke-width="7" stroke-linecap="round"/>
+    <path d="M${f(sx)} ${f(sy)}C${f(x - 4)} ${f(y - 30)} ${f(x - 30)} ${f(y + 2)} ${f(x + 2)} ${f(y + 22)}S${f(x + 30)} ${f(y + 38)} ${f(x + 44)} ${f(y + 58)}" fill="none" stroke="#bfe6ff" stroke-width="1.6" stroke-dasharray="4 6" stroke-linecap="round" opacity=".8"/>`
+  s += use('f-mine', x + 18, y - 6)
+  for (const p of ring(rnd, x, y, 9, [24, 40])) {
+    const r = 1.6 + rnd() * 1.8
+    s += `<g transform="translate(${f(p.x)} ${f(p.y)})"><path d="M${f(-r)} 0L0 ${f(-r * 0.8)}L${f(r)} ${f(-r * 0.2)}L${f(r * 0.6)} ${f(r * 0.7)}L${f(-r * 0.7)} ${f(r * 0.6)}Z" fill="#ffd84a" stroke="#8a5d07" stroke-width=".5"/>
+      <path d="M-.8-2.8v-1.6M-1.6-3.6h1.6" stroke="#fffbe6" stroke-width=".6" opacity=".9"/></g>`
+  }
+  return s
+}
+
+/** Lake: open water ringed by a reedy shore, with ripples and a leaping fish. */
+function lake(x: number, y: number, rnd: Rnd): string {
+  let s = `<ellipse cx="${f(x)}" cy="${f(y + 2)}" rx="44" ry="40" fill="#6dbb3e" opacity=".55"/>
+    <ellipse cx="${f(x)}" cy="${f(y + 2)}" rx="38" ry="34" fill="#e9d59a"/>
+    <ellipse cx="${f(x)}" cy="${f(y + 3)}" rx="34" ry="30" fill="#2f86c4"/>
+    <ellipse cx="${f(x - 6)}" cy="${f(y - 4)}" rx="24" ry="18" fill="#59aee0" opacity=".7"/>`
+  for (let i = 0; i < 7; i++) {
+    const px = x + (rnd() - 0.5) * 44, py = y + (rnd() - 0.5) * 40
+    s += `<use href="#wave" transform="translate(${f(px)} ${f(py)}) scale(.7)" stroke="#e6f5ff" stroke-width="1.1" stroke-opacity=".6"/>`
+  }
+  for (const p of ring(rnd, x, y, 12, [34, 40])) {
+    const h = 6 + rnd() * 6
+    s += `<path d="M${f(p.x)} ${f(p.y)}q${f(-1 + rnd() * 2)} ${f(-h / 2)} ${f(-2 + rnd() * 4)} ${f(-h)}" stroke="#3f7d2a" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+      <ellipse cx="${f(p.x)}" cy="${f(p.y - h * 0.7)}" rx=".9" ry="2.2" fill="#7a4b22"/>`
+  }
+  s += fishIcon(x + 20, y - 18, 0.8)
+  return s
+}
+
+const SCENES: Record<Resource, (x: number, y: number, rnd: Rnd) => string> = {
+  forest, pasture, fields, hills, mountains, desert, gold, lake, sea: () => '',
+}
+
+/** A small leaping fish. */
+export function fishIcon(x: number, y: number, sc = 1): string {
+  return `<g transform="translate(${f(x)} ${f(y)}) scale(${f2(sc)})">
+    <path d="M-9 0C-5-6 4-6 7 0C4 6-5 6-9 0Z" fill="#e8f1f5" stroke="#35627a" stroke-width=".8"/>
+    <path d="M7 0L12-4.5V4.5Z" fill="#c7dbe5" stroke="#35627a" stroke-width=".8" stroke-linejoin="round"/>
+    <circle cx="-5" cy="-1" r=".9" fill="#1d2a33"/><path d="M-1-3.5Q1 0-1 3.5" stroke="#35627a" stroke-width=".6" fill="none"/></g>`
+}
+
+/** Landmarks drawn on top of a tile: castle, oasis, glassworks, quarry. */
+export function landmarkArt(kind: 'castle' | 'oasis' | 'glassworks' | 'quarry', x: number, y: number): string {
+  if (kind === 'castle') {
+    return `<g transform="translate(${f(x)} ${f(y - 4)})">
+      <ellipse cx="0" cy="28" rx="34" ry="6" fill="#000" opacity=".2"/>
+      <path d="M-30 28V2h6v-6h5v6h6v-6h5v6h6v-6h5v6h6v-6h5v6h6v26Z" fill="#c9bfae" stroke="#4d4538" stroke-width="1.1" stroke-linejoin="round"/>
+      <path d="M-34 28V-14h4v-5h4v5h4v-5h4v5h4V28Z" fill="#d8cfbf" stroke="#4d4538" stroke-width="1.1" stroke-linejoin="round"/>
+      <path d="M14 28V-14h4v-5h4v5h4v-5h4v5h4V28Z" fill="#b5ab99" stroke="#4d4538" stroke-width="1.1" stroke-linejoin="round"/>
+      <path d="M-7 28V14a7 7 0 0 1 14 0v14Z" fill="#4a3320" stroke="#2c1d10" stroke-width="1"/>
+      <path d="M-24-8v6M24-8v6" stroke="#4d4538" stroke-width="1.6"/>
+      <path d="M-24-19v-12" stroke="#4d4538" stroke-width="1"/><path d="M-24-31l9 3-9 3Z" fill="#c0392b"/>
+    </g>`
+  }
+  if (kind === 'oasis') {
+    return `<g transform="translate(${f(x)} ${f(y)})">
+      <ellipse cx="0" cy="22" rx="30" ry="11" fill="#7fbf4a" opacity=".85"/>
+      <ellipse cx="0" cy="22" rx="22" ry="7" fill="#2f86c4"/><ellipse cx="-4" cy="20" rx="12" ry="3" fill="#7cc7ea" opacity=".8"/>
+      ${palm(-20, 22, 1)}${palm(18, 20, 0.85)}${palm(4, 12, 0.7)}
+    </g>`
+  }
+  const icon = kind === 'glassworks'
+    ? `<path d="M-6 6V-2l-2-5h16l-2 5v8Z" fill="#9ed8e8" stroke="#2b5566" stroke-width="1"/><path d="M-3-6v-4h6v4" fill="none" stroke="#2b5566" stroke-width="1"/><path d="M-3 0h2" stroke="#fff" stroke-width="1.2"/>`
+    : `<path d="M-9 6L-4-4L2 1L5-6L10 6Z" fill="#9aa4ae" stroke="#3a424b" stroke-width="1" stroke-linejoin="round"/><path d="M-6 6l3-5M3 6l2-4" stroke="#3a424b" stroke-width=".8"/>`
+  return `<g transform="translate(${f(x)} ${f(y - 34)}) scale(.9)"><circle r="12" fill="#f7eedb" stroke="#6b4a2a" stroke-width="2.4"/>${icon}</g>`
+}
+
+function palm(x: number, y: number, sc: number): string {
+  return `<g transform="translate(${f(x)} ${f(y)}) scale(${f2(sc)})">
+    <path d="M0 0C1-10 -1-20 3-30" stroke="#7a4f27" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <g fill="#2f8f3d" stroke="#1d5e27" stroke-width=".6">
+      <path d="M3-30C-6-36-14-32-18-26C-10-30-4-29 3-30Z"/><path d="M3-30C12-37 20-33 23-26C15-30 9-29 3-30Z"/>
+      <path d="M3-30C-2-40 4-46 10-46C5-41 4-36 3-30Z"/><path d="M3-30C-8-29-12-22-12-16C-7-23-2-27 3-30Z"/>
+      <path d="M3-30C12-28 16-21 15-15C11-22 7-26 3-30Z"/></g></g>`
+}
+
+/** Fog over an unexplored tile: soft cloud banks and a question mark. */
+export function fogArt(x: number, y: number, rnd: Rnd): string {
+  let s = ''
+  for (let i = 0; i < 7; i++) {
+    const px = x + (rnd() - 0.5) * 70, py = y + (rnd() - 0.5) * 70
+    s += `<ellipse cx="${f(px)}" cy="${f(py)}" rx="${f(16 + rnd() * 16)}" ry="${f(7 + rnd() * 6)}" fill="#fff" opacity="${f2(0.18 + rnd() * 0.2)}"/>`
+  }
+  return s + `<text x="${f(x)}" y="${f(y + 9)}" text-anchor="middle" font-size="26" font-weight="700" fill="#eef3f7" fill-opacity=".85" class="num">?</text>`
+}
 
 /** The painted landscape for one tile (to be clipped to the hex by the caller). */
 export function paintTile(res: Resource, x: number, y: number, seed: number): string {

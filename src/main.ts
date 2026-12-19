@@ -3,11 +3,13 @@ import { generate } from './engine/generate'
 import { randomSeed } from './engine/rng'
 import { parseHash, serializeHash } from './urlState'
 import { balance } from './engine/score'
-import type { Board, Options } from './engine/types'
+import { MODES, type Board, type Mode, type Options } from './engine/types'
+import { MODE_DEFS } from './engine/modes'
 import { renderBoard } from './render'
 import { bakeTextures } from './textures'
 
-const RULES: { key: keyof Omit<Options, 'size'>; label: string }[] = [
+type Rule = 'noAdjacent68' | 'noSameNumberAdjacent' | 'resourceEquity' | 'noSameResourceAdjacent'
+const RULES: { key: Rule; label: string }[] = [
   { key: 'noAdjacent68', label: '6s and 8s never touch' },
   { key: 'noSameNumberAdjacent', label: 'No matching numbers side by side' },
   { key: 'resourceEquity', label: 'Share good numbers fairly' },
@@ -23,11 +25,19 @@ const writeUrl = () => history.replaceState(null, '', serializeHash({ seed, opti
 const toggle = (name: string, label: string) =>
   `<label class="switch"><span>${label}</span><input type="checkbox" name="${name}"></label>`
 
+// the picker, grouped by box
+const groups = [...new Set(MODES.map((m) => MODE_DEFS[m].group))]
+const modePicker = `<select name="mode" id="mode" aria-label="Game">${groups.map((g) => {
+  const ms = MODES.filter((m) => MODE_DEFS[m].group === g)
+  const opt = (m: Mode) => `<option value="${m}">${MODE_DEFS[m].name}</option>`
+  return ms.length === 1 && MODE_DEFS[ms[0]].name === g ? opt(ms[0]) : `<optgroup label="${g}">${ms.map(opt).join('')}</optgroup>`
+}).join('')}</select>`
+
 const app = document.querySelector<HTMLDivElement>('#app')!
 app.innerHTML = `
   <header>
     <h1>Hex Board <span>Generator</span></h1>
-    <p>Fair, shareable boards for the base game</p>
+    <p>Fair, shareable boards for the base game and every expansion</p>
   </header>
   <div class="layout">
     <section class="stage">
@@ -47,6 +57,11 @@ app.innerHTML = `
         <button type="button" id="closeSheet" class="ghost">Done</button>
       </div>
       <fieldset>
+        <legend>Game</legend>
+        <div class="select">${modePicker}</div>
+        <p id="modeNote" class="note"></p>
+      </fieldset>
+      <fieldset>
         <legend>Players</legend>
         <div class="seg">
           <label><input type="radio" name="size" value="3-4"><span>3–4</span></label>
@@ -60,6 +75,7 @@ app.innerHTML = `
       <fieldset>
         <legend>Show</legend>
         ${toggle('spots', 'Best settlement spots')}
+        <div id="fogRow">${toggle('revealFog', 'Reveal what is under the fog')}</div>
       </fieldset>
       <div class="sheet-actions">
         <button type="button" id="png2">Save image</button>
@@ -83,14 +99,26 @@ const form = $<HTMLFormElement>('#opts')
 const boardEl = $('#board')
 
 function syncForm() {
+  form.querySelector<HTMLSelectElement>('select[name=mode]')!.value = options.mode
+  form.querySelector<HTMLInputElement>('input[name=revealFog]')!.checked = options.revealFog
+  syncModeUi()
   form.querySelectorAll<HTMLInputElement>('input[name=size]').forEach((el) => (el.checked = el.value === options.size))
   for (const r of RULES) form.querySelector<HTMLInputElement>(`input[name=${r.key}]`)!.checked = options[r.key]
   form.querySelector<HTMLInputElement>('input[name=spots]')!.checked = spots
 }
 
+function syncModeUi() {
+  const def = MODE_DEFS[options.mode]
+  $('#modeNote').textContent = def.note
+  $('#fogRow').hidden = !def.fog
+}
+
 function readForm(): Options {
   const fd = new FormData(form)
+  const mode = String(fd.get('mode'))
   return {
+    mode: (MODES as readonly string[]).includes(mode) ? (mode as Mode) : 'base',
+    revealFog: fd.has('revealFog'),
     size: fd.get('size') === '5-6' ? '5-6' : '3-4',
     noAdjacent68: fd.has('noAdjacent68'),
     noSameNumberAdjacent: fd.has('noSameNumberAdjacent'),
@@ -102,7 +130,7 @@ function readForm(): Options {
 function summary(b: Board) {
   const r = balance(b.layout, b.tiles)
   const grade = r.score >= 85 ? 'Very fair' : r.score >= 70 ? 'Fair' : r.score >= 50 ? 'A bit uneven' : 'Uneven'
-  $('#summary').innerHTML = `<span><b>${grade}</b> board</span><span>Best spot <b>${r.topSpot}</b> pips</span><span class="seed">#${seed}</span>`
+  $('#summary').innerHTML = `<span><b>${MODE_DEFS[options.mode].name}</b></span><span><b>${grade}</b> board</span><span>Best spot <b>${r.topSpot}</b> pips</span><span class="seed">#${seed}</span>`
 }
 
 function draw(animate = true) {
@@ -121,7 +149,8 @@ form.addEventListener('change', (e) => {
     return
   }
   options = readForm()
-  draw()
+  syncModeUi()
+  draw(t.name !== 'revealFog')
 })
 form.addEventListener('submit', (e) => e.preventDefault())
 
@@ -170,7 +199,7 @@ async function savePng() {
   canvas.width = Math.round(img.naturalWidth * scale)
   canvas.height = Math.round(img.naturalHeight * scale)
   canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height)
-  const name = `board-${options.size}-${seed}.png`
+  const name = `board-${options.mode}-${options.size}-${seed}.png`
   const blob: Blob | null = await new Promise((r) => canvas.toBlob(r, 'image/png'))
   // Phones: hand the image to the share sheet so it can go straight to Photos or a chat.
   if (blob && navigator.canShare && matchMedia('(pointer: coarse)').matches) {
