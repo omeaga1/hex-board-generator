@@ -138,17 +138,6 @@ function frameHex(points: Pt[], pad: number): Pt[] {
   })
 }
 
-/** Cut a convex frame off at the left and right, so its sharp corners don't waste screen width. */
-function trimSides(poly: Pt[], x0: number, x1: number): Pt[] {
-  const cut = (ps: Pt[], keep: (p: Pt) => boolean, x: number) => ps.flatMap((p, i) => {
-    const q = ps[(i + 1) % ps.length]
-    const out = keep(p) ? [p] : []
-    if (keep(p) !== keep(q)) out.push({ x, y: p.y + ((q.y - p.y) * (x - p.x)) / (q.x - p.x) })
-    return out
-  })
-  return cut(cut(poly, (p) => p.x >= x0, x0), (p) => p.x <= x1, x1)
-}
-
 /** Shortest distance from q to the outline of a polygon. */
 const toOutline = (poly: Pt[], q: Pt) => Math.min(...poly.map((a, i) => {
   const b = poly[(i + 1) % poly.length], dx = b.x - a.x, dy = b.y - a.y
@@ -158,7 +147,7 @@ const toOutline = (poly: Pt[], q: Pt) => Math.min(...poly.map((a, i) => {
 
 /**
  * The shoreline: every outline of the land (islands and inland water), nudged outward by an
- * uneven few units and smoothed, as one path. Drawn as sand, and stroked wide for the shallows.
+ * almost even few units and smoothed, as one path. Drawn as sand, and stroked wide for the shallows.
  */
 function coastPath({ hexes, vertices }: Layout, landIds: Set<number>, rnd: () => number): string {
   const next = new Map<string, { to: string; hex: number }[]>()
@@ -183,7 +172,7 @@ function coastPath({ hexes, vertices }: Layout, landIds: Set<number>, rnd: () =>
       const a = vertices.get(at)!, c = vertices.get(e.to)!, h = hexes[e.hex]
       const mx = (a.x + c.x) / 2 - h.x, my = (a.y + c.y) / 2 - h.y, m = Math.hypot(mx, my)
       for (const t of [0.12, 0.37, 0.63, 0.88]) {
-        const out = 4.5 + rnd() * 4.5
+        const out = 6 + rnd() * 1.6
         pts.push({ x: a.x + (c.x - a.x) * t + (mx / m) * out, y: a.y + (c.y - a.y) * t + (my / m) * out })
       }
       at = e.to
@@ -237,7 +226,7 @@ function quarterTurn(l: Layout): Layout {
   }
 }
 
-const PAD = 42 // width of the ocean band between the island's outermost corners and the frame
+const PAD = 38 // width of the ocean band between the island's outermost corners and the frame
 const BADGE = 17 // radius of a harbor badge
 
 export function renderBoard(b: Board, ro: RenderOpts): string {
@@ -265,12 +254,10 @@ export function renderBoard(b: Board, ro: RenderOpts): string {
 
   // ---- the ocean frame ----
   // Badges need clear water around them; beyond that the frame hugs the map so the tiles stay large.
+  // The classic island keeps a true hexagon: on 3–4 all six sides are equal.
   const clear = [...harborAt.map((p) => ({ ...p, r: BADGE + 7 })), ...fishAt.map((p) => ({ ...p, r: 30 }))]
-  const vx = verts.map((p) => p.x)
-  const left = Math.min(Math.min(...vx) - 22, ...clear.map((p) => p.x - p.r))
-  const right = Math.max(Math.max(...vx) + 22, ...clear.map((p) => p.x + p.r))
   const box = [...verts, ...clear.flatMap((p) => [{ x: p.x - p.r + 16, y: p.y - p.r + 16 }, { x: p.x + p.r - 16, y: p.y + p.r - 16 }])]
-  const frame = (grow: number) => (islandMap ? frameRect(box, 16 + grow) : trimSides(frameHex(verts, PAD + grow), left - grow, right + grow))
+  const frame = (grow: number) => (islandMap ? frameRect(box, 16 + grow) : frameHex(verts, PAD + grow))
   const sea = frame(0)
   const rim = frame(9)
   const xs = rim.map((p) => p.x), ys = rim.map((p) => p.y)
@@ -404,7 +391,7 @@ export function renderBoard(b: Board, ro: RenderOpts): string {
     const { x: px, y: py } = fishAt[k]
     const hot = fg.number === 6 || fg.number === 8
     ports += `<g class="fishery">
-      <ellipse cx="${f(px)}" cy="${f(py)}" rx="25" ry="14" fill="#1f77b4" fill-opacity=".72" stroke="#fff" stroke-opacity=".9" stroke-dasharray="3 3"/>
+      <ellipse cx="${f(px)}" cy="${f(py)}" rx="25" ry="14" clip-path="url(#c-sea)" fill="#1f77b4" fill-opacity=".72" stroke="#fff" stroke-opacity=".9" stroke-dasharray="3 3"/>
       ${fishIcon(px - 9, py - 1, 0.62)}
       <circle cx="${f(px + 9)}" cy="${f(py)}" r="9" fill="url(#g-token)" stroke="#a88b55" stroke-width=".8" filter="url(#shadow)"/>
       <text x="${f(px + 9)}" y="${f(py + 3.6)}" text-anchor="middle" font-size="11" font-weight="700" fill="${hot ? '#b3201c' : '#1d1a16'}" class="num">${fg.number}</text>

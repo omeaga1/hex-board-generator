@@ -12,7 +12,20 @@ export const ROWS: Record<Shape, number[]> = {
   'sea-5-6': [10, 9, 10, 9, 10, 9, 10, 9, 10],
 }
 
-const HARBOR_COUNT: Record<Shape, number> = { 'base-3-4': 9, 'base-5-6': 11, 'sea-3-4': 9, 'sea-5-6': 11 }
+/**
+ * Where the printed frame puts its harbors: the row, the tile in that row, and the side of the tile
+ * that faces the sea. Island maps have no fixed spots; their harbors are placed per map.
+ */
+type Side = 'NE' | 'E' | 'SE' | 'SW' | 'W' | 'NW'
+const SIDES: Side[] = ['NE', 'E', 'SE', 'SW', 'W', 'NW'] // clockwise from the top corner
+const FRAME_HARBORS: Partial<Record<Shape, [number, number, Side][]>> = {
+  'base-3-4': [
+    [1, 0, 'W'], [0, 0, 'NW'], [0, 1, 'NE'], [1, 3, 'NE'], [2, 4, 'E'], [3, 3, 'SE'], [4, 1, 'SE'], [4, 0, 'SW'], [3, 0, 'W'],
+  ],
+  'base-5-6': [
+    [2, 0, 'NW'], [0, 0, 'NW'], [0, 1, 'NE'], [1, 3, 'NE'], [2, 4, 'E'], [4, 4, 'E'], [5, 3, 'SE'], [6, 1, 'SE'], [6, 0, 'SW'], [4, 0, 'SW'], [3, 0, 'W'],
+  ],
+}
 
 const key = (x: number, y: number) => `${Math.round(x * 10)},${Math.round(y * 10)}`
 
@@ -73,10 +86,11 @@ export function getLayout(shape: Shape): Layout {
   }
   coast.sort((p, q) => p.angle - q.angle)
 
-  // Spread harbors evenly around the coast, like the printed frame does.
-  const n = HARBOR_COUNT[shape]
-  const step = coast.length / n
-  const harborSlots = Array.from({ length: n }, (_, i) => Math.floor(i * step + step / 2) % coast.length)
+  const harborSlots = (FRAME_HARBORS[shape] ?? []).map(([row, col, side]) => {
+    const h = hexes.find((o) => o.row === row && o.col === col)!
+    const corner = h.corners[SIDES.indexOf(side)]
+    return coast.findIndex((e) => e.hex === h.id && e.a === corner)
+  })
 
   let center = 0
   for (const h of hexes) if (Math.hypot(h.x - cx, h.y - cy) < Math.hypot(hexes[center].x - cx, hexes[center].y - cy)) center = h.id
