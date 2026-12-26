@@ -5,8 +5,9 @@ import { parseHash, serializeHash } from './urlState'
 import { balance } from './engine/score'
 import { MODES, type Board, type Mode, type Options } from './engine/types'
 import { MODE_DEFS } from './engine/modes'
-import { renderBoard } from './render'
-import { bakeTextures } from './textures'
+import { renderBoard, toSvg, type Rendered } from './render'
+import { Dealer } from './deal'
+import { embed, loadImage, spriteUrl } from './sprites'
 import { initZoom } from './zoom'
 
 type Rule = 'noAdjacent68' | 'noSameNumberAdjacent' | 'resourceEquity' | 'noSameResourceAdjacent'
@@ -148,10 +149,23 @@ function summary(b: Board) {
   $('#summary').innerHTML = `<span class="mode">${MODE_DEFS[options.mode].name.split(':')[0]}</span><span class="grade ${tone}">${grade}</span><span>Best spot <b>${r.topSpot}</b> pips</span><span class="seed">#${seed}</span>`
 }
 
-function draw(animate = true) {
+const dealer = new Dealer(layer)
+let shown: Rendered | null = null // what is on the page now
+
+/** Put a board on the page. `deal` plays the dealing animation, sweeping the old board off to one side. */
+function draw(deal = true, dir: -1 | 1 = -1) {
   board = generate(seed, options)
-  layer.innerHTML = renderBoard(board, { spots, upright: uprightPhone.matches })
-  if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) layer.querySelector('svg')!.classList.add('animate')
+  const next = renderBoard(board, { spots, upright: uprightPhone.matches })
+  // The water and frame rarely change, so leave them alone: only the pieces on top are swapped.
+  const same = shown?.scenery === next.scenery && shown.viewBox.join() === next.viewBox.join()
+  if (same) layer.querySelector('.live')!.innerHTML = next.live
+  else {
+    layer.querySelector('svg')?.remove()
+    layer.insertAdjacentHTML('afterbegin', toSvg(next))
+  }
+  shown = next
+  if (deal && !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches) dealer.deal(next, layer.querySelector('svg')!, dir, same)
+  else dealer.rest(next)
   summary(board)
   writeUrl()
 }
@@ -172,10 +186,10 @@ form.addEventListener('change', (e) => {
 })
 form.addEventListener('submit', (e) => e.preventDefault())
 
-function reroll() {
+function reroll(dir: -1 | 1 = -1) {
   zoom.reset()
   seed = randomSeed()
-  draw()
+  draw(true, dir)
   if ('vibrate' in navigator && matchMedia('(pointer: coarse)').matches) navigator.vibrate?.(8)
 }
 
@@ -209,7 +223,12 @@ async function share(btn: HTMLButtonElement) {
 }
 
 async function savePng() {
-  const svgText = renderBoard(board, { spots, upright: uprightPhone.matches })
+  // an SVG drawn as a picture can't load files, so embed every tile picture it uses
+  const names = new Set<string>()
+  const look = { spots, upright: uprightPhone.matches }
+  renderBoard(board, { ...look, src: (n) => { names.add(n); return n } })
+  const data = await embed(names)
+  const svgText = toSvg(renderBoard(board, { ...look, src: (n) => data.get(n) ?? spriteUrl(n) }))
   const img = new Image()
   img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgText)
   await img.decode()
@@ -217,7 +236,11 @@ async function savePng() {
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(img.naturalWidth * scale)
   canvas.height = Math.round(img.naturalHeight * scale)
-  canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height)
+  // Safari can paint an SVG before the pictures inside it are ready, so paint a few times
+  for (let k = 0; k < 3; k++) {
+    canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height)
+    await new Promise((r) => setTimeout(r, 60))
+  }
   const name = `board-${options.mode}-${options.size}-${seed}.png`
   const blob: Blob | null = await new Promise((r) => canvas.toBlob(r, 'image/png'))
   // Phones: hand the image to the share sheet so it can go straight to Photos or a chat.
@@ -275,17 +298,14 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setSheet(f
 // ---- pinch-zoom, pan, and swipe the board sideways for a new one ----
 // (a swipe only counts for one finger at normal size, so pinching never deals a new board)
 const zoom = initZoom(boardEl, layer, (dir) => {
-  boardEl.classList.remove('swipe-l', 'swipe-r')
-  void boardEl.offsetWidth
-  boardEl.classList.add(dir < 0 ? 'swipe-l' : 'swipe-r')
-  reroll()
+  reroll(dir)
 }, () => {})
 $('#zoomIn').addEventListener('click', () => zoom.zoomBy(1.6))
 $('#zoomOut').addEventListener('click', () => zoom.zoomBy(1 / 1.6))
 $('#zoomReset').addEventListener('click', () => zoom.reset(true))
 
-$('#roll').addEventListener('click', reroll)
-$('#roll2').addEventListener('click', reroll)
+$('#roll').addEventListener('click', () => reroll())
+$('#roll2').addEventListener('click', () => reroll())
 $('#share').addEventListener('click', (e) => copyLink(e.currentTarget as HTMLButtonElement))
 $('#copy2').addEventListener('click', (e) => copyLink(e.currentTarget as HTMLButtonElement))
 $('#share2').addEventListener('click', (e) => share(e.currentTarget as HTMLButtonElement))
@@ -308,5 +328,5 @@ document.addEventListener('keydown', (e) => {
 uprightPhone.addEventListener('change', () => { if (board) { zoom.reset(); draw(false) } })
 
 syncForm()
-// Bake terrain textures once (fast boards on phones), then draw. Never wait more than ~1.2s.
-Promise.race([bakeTextures(), new Promise((r) => setTimeout(r, 1200))]).then(() => draw())
+loadImage(spriteUrl('water'))
+draw()
