@@ -1,5 +1,5 @@
 import { HEX_SIZE, getLayout } from './layout'
-import { MODE_DEFS, type ModeDef } from './modes'
+import { MODE_DEFS, PRINTED_HARBORS, type ModeDef } from './modes'
 import { rngFromSeed, shuffle, type Rng } from './rng'
 import type { Board, BoardSize, Edge, Harbor, HarborKind, Layout, Options, Resource, Tile } from './types'
 
@@ -305,7 +305,9 @@ export function generate(seed: string, options: Options): Board {
         const harbors: Harbor[] = islands
           ? islandHarbors(layout, res, islands, def.harbors[size], rng, !!def.fog)
           : (() => {
-              const kinds = shuffle(def.harbors[size], rng)
+              // always shuffle, even when the printed order wins, so old links keep the same tiles and numbers
+              const shuffled = shuffle(def.harbors[size], rng)
+              const kinds = PRINTED_HARBORS[layout.shape] ?? shuffled
               return layout.harborSlots.map((slot, k) => ({ edge: layout.coast[slot], kind: kinds[k] }))
             })()
         const rivers = def.rivers ? makeRivers(layout, res, def.rivers[size], rng) : []

@@ -27,6 +27,14 @@ export const BASE_HARBORS: BySize<HarborKind[]> = {
   '5-6': [...rep<HarborKind>('any', 5), 'forest', 'pasture', 'pasture', 'fields', 'hills', 'mountains'],
 }
 
+/**
+ * The 3-4 player border only fits together one way, so its harbors never move. Listed in the order of
+ * FRAME_HARBORS in layout.ts: clockwise from the upper-left side. Other boards shuffle their harbors.
+ */
+export const PRINTED_HARBORS: Partial<Record<Shape, HarborKind[]>> = {
+  'base-3-4': ['any', 'any', 'hills', 'forest', 'any', 'fields', 'mountains', 'any', 'pasture'],
+}
+
 /** Land for random island maps: every resource, plus gold fields. */
 const ISLAND_TILES: BySize<Resource[]> = {
   '3-4': [...rep<Resource>('forest', 4), ...rep<Resource>('pasture', 4), ...rep<Resource>('fields', 4),
