@@ -30,6 +30,11 @@ describe('layouts', () => {
       expect(new Set(slots).size).toBe(slots.length)
     }
   })
+  it('harbors sit where the printed frame has them', () => {
+    // coast edges counted clockwise from the due-west point of the island
+    expect(getLayout('base-3-4').harborSlots).toEqual([1, 4, 7, 11, 14, 17, 21, 24, 27])
+    expect(getLayout('base-5-6').harborSlots).toEqual([2, 6, 9, 13, 16, 20, 23, 27, 30, 34, 37])
+  })
 })
 
 describe('generate', () => {

@@ -37,7 +37,7 @@ export interface Layout {
   hexes: Hex[]
   vertices: Map<string, { x: number; y: number; hexes: number[] }>
   coast: Edge[] // outer edges of the grid, ordered clockwise
-  harborSlots: number[] // indexes into coast
+  harborSlots: number[] // indexes into coast, at the printed frame's harbor spots (base boards only)
   center: number // the hex nearest the middle
   width: number
   height: number
