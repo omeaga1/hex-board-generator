@@ -94,16 +94,11 @@ input[type=checkbox]:focus-visible { outline: 2px solid var(--accent); outline-o
 
 footer { text-align: center; color: var(--muted); font-size: .72rem; margin: 32px 0 12px; opacity: .7; }
 
-/* ---- board animation ---- */
-.tile, .token { transform-box: fill-box; transform-origin: center; }
-svg.animate .tile { animation: settle .5s cubic-bezier(.2, .9, .3, 1) both; }
-svg.animate .token { animation: drop .4s cubic-bezier(.2, .9, .3, 1) both; }
-@keyframes settle { from { transform: scale(.88); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes drop { from { transform: translateY(-8px); opacity: 0; } to { transform: none; opacity: 1; } }
-#board.swipe-l svg { animation: swipeL .3s ease both; }
-#board.swipe-r svg { animation: swipeR .3s ease both; }
-@keyframes swipeL { from { transform: translateX(36px); opacity: .3; } to { transform: none; opacity: 1; } }
-@keyframes swipeR { from { transform: translateX(-36px); opacity: .3; } to { transform: none; opacity: 1; } }
+/* ---- dealing: the pieces are drawn on a canvas (src/deal.ts) until they have all landed ---- */
+.zoom-layer { position: relative; }
+.deal { position: absolute; top: 0; pointer-events: none; }
+svg.dealing .pieces, svg.dealing .marks, svg.dealing .heat { opacity: 0; }
+.marks, .heat { transition: opacity .25s ease; }
 @keyframes fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { *, svg * { animation: none !important; transition: none !important; } }
 
