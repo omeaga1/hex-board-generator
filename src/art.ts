@@ -50,6 +50,11 @@ const PIECES = `
   <linearGradient id="g-sail" x1="0" x2="1"><stop offset="0" stop-color="#fffaf0"/><stop offset=".7" stop-color="#f1e6cc"/><stop offset="1" stop-color="#d8c8a2"/></linearGradient>
   <pattern id="rows-h" width="6" height="3.4" patternUnits="userSpaceOnUse"><path d="M0 2.7H6" stroke="#9c6a0c" stroke-opacity=".32" stroke-width=".9"/><path d="M0 .9H6" stroke="#fff6c8" stroke-opacity=".4" stroke-width=".6"/></pattern>
   <pattern id="rows-v" width="3.4" height="6" patternUnits="userSpaceOnUse"><path d="M2.7 0V6" stroke="#9c6a0c" stroke-opacity=".32" stroke-width=".9"/><path d="M.9 0V6" stroke="#fff6c8" stroke-opacity=".4" stroke-width=".6"/></pattern>
+  <linearGradient id="g-rocklit" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#e3e8ee"/><stop offset=".55" stop-color="#a7b3c0"/><stop offset="1" stop-color="#8292a3"/></linearGradient>
+  <linearGradient id="g-rockdark" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#586678"/><stop offset=".6" stop-color="#4b5869"/><stop offset="1" stop-color="#66778a"/></linearGradient>
+  <linearGradient id="g-mist" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#a9bccd" stop-opacity="0"/><stop offset="1" stop-color="#a9bccd" stop-opacity=".9"/></linearGradient>
+  <linearGradient id="g-slip" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#c8964a"/><stop offset="1" stop-color="#e6c27a" stop-opacity=".25"/></linearGradient>
+  <radialGradient id="g-puff"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".55" stop-color="#f3f7fb" stop-opacity=".5"/><stop offset="1" stop-color="#e6eef5" stop-opacity="0"/></radialGradient>
   <path id="wave" d="M-6 0q3-3 6 0t6 0" fill="none" stroke-linecap="round"/>
 
   ${pine('f-pine1', '#1c5a2b', '#2f8443', '#4ea45c')}
@@ -70,16 +75,22 @@ const PIECES = `
     <circle cx="8" cy="-7.7" r=".45" fill="#fff"/>
   </g>
 
-  <g id="f-stook">
-    <ellipse cx="2" cy="0" rx="5.5" ry="1.6" fill="#7a5a10" opacity=".35"/>
-    <path d="M-4.5 0-1-11.5H1L4.5 0Z" fill="#dca027"/>
-    <path d="M-4.5 0-1-11.5H0L-.6 0Z" fill="#f7d877"/>
-    <path d="M-3.6-5.2H3.6" stroke="#93640f" stroke-width="1.1"/>
-    <g fill="#f2c443" stroke="#b07d16" stroke-width=".3">
-      <ellipse cx="-1.8" cy="-12.6" rx="1.3" ry="2.2" transform="rotate(-25 -1.8 -12.6)"/>
-      <ellipse cx="1.8" cy="-12.6" rx="1.3" ry="2.2" transform="rotate(25 1.8 -12.6)"/>
-      <ellipse cx="0" cy="-14" rx="1.2" ry="2.3"/>
-    </g>
+  <g id="f-sheaf">
+    ${[-26, 26, -13, 13, 0].map((r) => `<use href="#f-ear" transform="rotate(${r})"/>`).join('')}
+    <path d="M-2.6-5.4Q0-4.2 2.6-5.4" stroke="#a8431e" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+  </g>
+
+  <g id="f-bale">
+    <ellipse cx="1.4" cy=".2" rx="5.6" ry="1.5" fill="#6b4a0e" opacity=".35"/>
+    <path d="M-3-6.4H2.6a3.2 3.2 0 0 1 0 6.4H-3Z" fill="#d39a26"/><path d="M-3-6.4H2.6a3 3 0 0 1 2 .8H-3Z" fill="#f6d67a"/>
+    <circle cx="-2.6" cy="-3.2" r="3.2" fill="#f0c650" stroke="#a06f14" stroke-width=".5"/>
+    <path d="M-2.6-3.2m-1.8 0a1.8 1.8 0 1 1 1.8 1.8M-2.6-3.2m-.6 0a.7.7 0 1 1 .7.7" fill="none" stroke="#a06f14" stroke-width=".5"/>
+  </g>
+  <g id="f-ear">
+    <path d="M0 0V-9" stroke="#a8770f" stroke-width=".7"/>
+    <path d="M0-16.5C1.7-14.6 1.9-10.6 0-8.2C-1.9-10.6-1.7-14.6 0-16.5Z" fill="#f3c23c" stroke="#96660d" stroke-width=".45"/>
+    <path d="M-.4-15.2C-1.3-13.4-1.2-11-.4-9.4" stroke="#fff0b0" stroke-width=".6" fill="none"/>
+    <path d="M0-16.5v-2.4M-1-15-2.1-18M1-15 2.1-18" stroke="#d9a42c" stroke-width=".35"/>
   </g>
 
   <g id="f-mill">
@@ -108,10 +119,10 @@ const PIECES = `
 
   <g id="f-kiln">
     <ellipse cx="2" cy="0" rx="8.5" ry="2" fill="#4a1a08" opacity=".35"/>
-    <rect x="2.6" y="-15.5" width="2.6" height="7" fill="#8b3a1c"/>
-    <path d="M-7 0Q-7-11 0-11Q7-11 7 0Z" fill="#bd5a30"/>
-    <path d="M0-11Q7-11 7 0H1.5Z" fill="#8b3a1c"/>
-    <path d="M-6.3-3H6.3M-5.2-6.5H5.2M-3-9.4H3" stroke="#6e260f" stroke-opacity=".5" stroke-width=".5"/>
+    <rect x="2.6" y="-15.5" width="2.6" height="7" fill="#b27a50"/>
+    <path d="M-7 0Q-7-11 0-11Q7-11 7 0Z" fill="#e9bd92"/>
+    <path d="M0-11Q7-11 7 0H1.5Z" fill="#b27a50"/>
+    <path d="M-6.3-3H6.3M-5.2-6.5H5.2M-3-9.4H3" stroke="#7a4526" stroke-opacity=".5" stroke-width=".5"/>
     <path d="M-2.6 0v-3a2.6 2.6 0 0 1 5.2 0V0Z" fill="#2a0f06"/>
     <path d="M-2 0v-2.6a2 2 0 0 1 4 0V0Z" fill="#ff9a3a" opacity=".6"/>
     <circle cx="4.4" cy="-18" r="1.8" fill="#ece6de" opacity=".6"/><circle cx="5.8" cy="-21.6" r="2.4" fill="#ece6de" opacity=".42"/><circle cx="8.2" cy="-25.6" r="3" fill="#ece6de" opacity=".25"/>
@@ -217,14 +228,6 @@ function ring(rnd: Rnd, x: number, y: number, n: number, r: [number, number]) {
   })
 }
 
-/** A sloped mound or dune: lit left flank, shaded right flank. */
-function mound(mx: number, my: number, w: number, h: number, lit: string, shade: string, rim: string): string {
-  const top = `M${f(mx - w)} ${f(my)}Q${f(mx - w * 0.5)} ${f(my - h * 1.3)} ${f(mx - w * 0.05)} ${f(my - h)}`
-  return `<path d="${top}Q${f(mx + w * 0.6)} ${f(my - h * 1.1)} ${f(mx + w)} ${f(my)}Z" fill="${lit}"/>
-    <path d="M${f(mx - w * 0.05)} ${f(my - h)}Q${f(mx + w * 0.6)} ${f(my - h * 1.1)} ${f(mx + w)} ${f(my)}L${f(mx + w * 0.12)} ${f(my)}Q${f(mx + w * 0.1)} ${f(my - h * 0.5)} ${f(mx - w * 0.05)} ${f(my - h)}Z" fill="${shade}"/>
-    <path d="${top}" fill="none" stroke="${rim}" stroke-width="1.1" stroke-opacity=".8" stroke-linecap="round"/>`
-}
-
 /* ---------------------------------- the six terrains ---------------------------------- */
 
 function forest(x: number, y: number, rnd: Rnd): string {
@@ -272,136 +275,208 @@ function pasture(x: number, y: number, rnd: Rnd): string {
   for (let k = 0; k < 22; k++) {
     s += `<circle cx="${f(x + (rnd() * 2 - 1) * 40)}" cy="${f(y + (rnd() * 2 - 1) * 44)}" r="${f(0.6 + rnd() * 0.6)}" fill="${['#fff7c2', '#ffffff', '#f7c6e6', '#ffd86b'][k % 4]}" opacity=".9"/>`
   }
-  const items = ring(rnd, x, y, 6, [24, 36]).map((p, i) => ({ ...p, i }))
+  const items = ring(rnd, x, y, 5, [31, 35]).map((p, i) => ({ ...p, i }))
   items.sort((p, q) => p.y - q.y)
   for (const p of items) {
-    if (p.i === 5) s += use(rnd() < 0.5 ? 'f-oak1' : 'f-oak2', p.x, p.y + 6, 1.1)
+    if (p.i === 4) s += use(rnd() < 0.5 ? 'f-oak1' : 'f-oak2', p.x, p.y + 6, 1.1)
     else s += use('f-sheep', p.x, p.y + 5, (rnd() < 0.5 ? -1 : 1) * (0.9 + rnd() * 0.25), 0.9 + rnd() * 0.2)
   }
   return s
 }
 
+/** Rolling land drawn back to front: each band is a filled hill with a lit crest. Returns the crest so details can follow it. */
+interface Crest { y: (px: number) => number; path: (dy: number) => string }
+function crest(x: number, yb: number, h: number, peak: number, tilt: number): Crest {
+  // quadratic from (x-60, yb+tilt) through a control point above the middle to (x+60, yb-tilt)
+  const cy = yb - h * 2
+  const at = (t: number, a: number, b: number, c: number) => (1 - t) ** 2 * a + 2 * (1 - t) * t * b + t * t * c
+  return {
+    path: (dy) => `M${f(x - 60)} ${f(yb + tilt + dy)}Q${f(x + peak)} ${f(cy + dy)} ${f(x + 60)} ${f(yb - tilt + dy)}`,
+    y: (px) => {
+      let lo = 0, hi = 1
+      for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; if (at(m, x - 60, x + peak, x + 60) < px) lo = m; else hi = m }
+      return at(lo, yb + tilt, cy, yb - tilt)
+    },
+  }
+}
+
+/** Wheat country: rolling gold fields with curved furrows, hedgerows, a mill, and tall wheat in front. */
 function fields(x: number, y: number, rnd: Rnd): string {
-  const ang = -30 + rnd() * 24
-  const cols = ['#f6cf4f', '#e8b02b', '#f9dc7a', '#dca627', '#c8c457']
-  let s = `<g transform="rotate(${f(ang)} ${f(x)} ${f(y)})">`
-  let hedges = ''
-  for (let yy = y - 80; yy < y + 80;) {
-    const w = 15 + rnd() * 14
-    const col = rnd() < 0.12 ? cols[4] : cols[Math.floor(rnd() * 4)]
-    s += `<rect x="${f(x - 80)}" y="${f(yy)}" width="160" height="${f(w + 0.5)}" fill="${col}"/><rect x="${f(x - 80)}" y="${f(yy)}" width="160" height="${f(w)}" fill="url(#rows-${rnd() < 0.5 ? 'h' : 'v'})"/>`
-    hedges += `<path d="M${f(x - 80)} ${f(yy)}H${f(x + 80)}" stroke="#6f7d22" stroke-width="1.3" stroke-opacity=".75"/>`
-    for (let hx = x - 78; hx < x + 80; hx += 6 + rnd() * 8) {
-      if (rnd() < 0.55) hedges += `<circle cx="${f(hx)}" cy="${f(yy)}" r="${f(1.4 + rnd() * 1.2)}" fill="${rnd() < 0.5 ? '#5d7a22' : '#7f9a2e'}"/>`
-    }
-    yy += w
-  }
-  s += hedges + '</g>'
-  const pts = ring(rnd, x, y, 7, [24, 37]).map((p, i) => ({ ...p, i }))
-  pts.sort((p, q) => p.y - q.y)
-  const mill = rnd() < 0.65 ? Math.floor(rnd() * 7) : -1
-  for (const p of pts) {
-    if (p.i === mill) s += use('f-mill', p.x, p.y + 8) + `<g transform="translate(${f(p.x)} ${f(p.y - 8)}) rotate(${Math.floor(rnd() * 90)})"><use href="#f-sails"/></g>`
-    else s += use('f-stook', p.x, p.y + 6, 0.85 + rnd() * 0.3)
-  }
-  return s
-}
-
-function hills(x: number, y: number, rnd: Rnd): string {
-  let s = strokes(rnd, x, y, 40, ['#b9481f', '#f29a6b', '#c95a2e'], { len: [5, 12], w: [2, 4], op: [0.3, 0.5], angle: 0, jitter: 0.6 })
-  const mounds: [number, number][] = [[-22, -20], [22, -12], [-30, 22], [4, 40], [30, 30]]
-  for (const [mx, my] of mounds) {
-    const w = 20 + rnd() * 10, h = 13 + rnd() * 7
-    const cx = x + mx + (rnd() - 0.5) * 6, cy = y + my + (rnd() - 0.5) * 4
-    s += mound(cx, cy, w, h, '#ea7a4b', '#9e3a19', '#ffb48a')
-    for (const t of [0.35, 0.65]) {
-      s += `<path d="M${f(cx - w * (1 - t) * 0.85)} ${f(cy - h * t * 0.9)}Q${f(cx)} ${f(cy - h * (t + 0.35))} ${f(cx + w * (1 - t) * 0.9)} ${f(cy - h * t * 0.8)}" fill="none" stroke="#8a3315" stroke-opacity=".4" stroke-width=".8"/>`
-    }
-  }
-  const pts = ring(rnd, x, y, 5, [25, 34]).map((p, i) => ({ ...p, i }))
-  pts.sort((p, q) => p.y - q.y)
-  for (const p of pts) {
-    if (p.i === 0) s += `<ellipse cx="${f(p.x)}" cy="${f(p.y)}" rx="10" ry="5" fill="#8a3216"/><ellipse cx="${f(p.x)}" cy="${f(p.y + 0.6)}" rx="7.4" ry="3.4" fill="#5c1f0c"/><ellipse cx="${f(p.x - 2)}" cy="${f(p.y)}" rx="3.2" ry="1.1" fill="#d4875f" opacity=".55"/><path d="M${f(p.x - 10)} ${f(p.y)}a10 5 0 0 1 20 0" fill="none" stroke="#f6a57c" stroke-width=".8" opacity=".8"/>`
-    else if (p.i === 2) s += use('f-kiln', p.x, p.y + 6)
-    else s += use('f-bricks', p.x, p.y + 4, 0.8 + rnd() * 0.25)
-  }
-  return s
-}
-
-function mountains(x: number, y: number, rnd: Rnd): string {
-  let s = strokes(rnd, x, y, 30, ['#4f5966', '#c3cbd4', '#707b88'], { len: [4, 10], w: [1.5, 3], op: [0.3, 0.5] })
-  const peaks: [number, number, number, number][] = [
-    [-26, -8, 24, 38], [20, -14, 30, 48], [-4, -26, 18, 26], [-34, 34, 20, 30], [30, 40, 22, 32], [2, 52, 18, 22],
+  let s = `<rect x="${f(x - 50)}" y="${f(y - 54)}" width="100" height="108" fill="#e9b93a"/>`
+  const cols: [string, string, string][] = [
+    ['#f7d768', '#d29a22', '#fff0ae'], ['#eab534', '#b97f14', '#ffe28a'], ['#f3c94b', '#c48b1a', '#ffeda0'], ['#dfa52a', '#a86f10', '#fbd873'],
   ]
-  peaks.sort((p, q) => p[1] - q[1])
-  const front: { x: number; y: number }[] = []
-  for (const [ox, oy, w0, h0] of peaks) {
-    const px = x + ox + (rnd() - 0.5) * 4, py = y + oy, w = w0 * (0.9 + rnd() * 0.2), h = h0 * (0.9 + rnd() * 0.2)
-    const ax = px + (rnd() - 0.5) * w * 0.3, ay = py - h
-    const jl = { x: px - w * 0.5, y: py - h * 0.5 + (rnd() - 0.5) * 6 }
-    const jr = { x: px + w * 0.5, y: py - h * 0.48 + (rnd() - 0.5) * 6 }
-    const rb = { x: ax + w * 0.12 + (rnd() - 0.5) * 4, y: py }
-    const P = (pts: { x: number; y: number }[]) => pts.map((p) => `${f(p.x)},${f(p.y)}`).join(' ')
-    const apex = { x: ax, y: ay }
-    const mix = (a: { x: number; y: number }, b: { x: number; y: number }, t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })
-    s += `<polygon points="${P([{ x: px - w, y: py }, jl, apex, rb])}" fill="#d3dae2"/>
-      <polygon points="${P([apex, jr, { x: px + w, y: py }, rb])}" fill="#5f6a78"/>
-      <path d="M${f(ax)} ${f(ay)}L${f(rb.x)} ${f(rb.y)}" stroke="#5a6470" stroke-opacity=".5" stroke-width=".7"/>`
-    for (let k = 0; k < 4; k++) {
-      const t = 0.3 + rnd() * 0.5, a = mix(apex, jr, t * 0.6), b = mix(rb, { x: px + w, y: py }, t)
-      s += `<path d="M${f(a.x)} ${f(a.y)}L${f(b.x)} ${f(b.y - 2)}" stroke="#5f6976" stroke-opacity=".45" stroke-width=".7"/>`
+  const shift = Math.floor(rnd() * 4)
+  const mill = rnd() < 0.55
+  const millX = x + (rnd() < 0.5 ? -1 : 1) * (28 + rnd() * 3)
+  const ys = [-38, -20, 0, 20, 38]
+  ys.forEach((oy, i) => {
+    const [base, dark, lit] = cols[(i + shift) % 4]
+    const c = crest(x, y + oy, 4 + rnd() * 5, (rnd() - 0.5) * 60, (rnd() - 0.5) * 14)
+    // hedgerow and trees stand on the crest, behind the field
+    let hedge = ''
+    for (let hx = x - 48; hx < x + 48; hx += 3.5 + rnd() * 5) {
+      if (rnd() < 0.6) hedge += `<circle cx="${f(hx)}" cy="${f(c.y(hx) - 0.6)}" r="${f(1.3 + rnd() * 1.3)}" fill="${['#4f7424', '#6d9132', '#3f611d'][Math.floor(rnd() * 3)]}"/>`
     }
-    const L = mix(apex, jl, 0.55), R = mix(apex, jr, 0.55), G = mix(apex, rb, 0.45)
-    const m1 = { x: (L.x + G.x) / 2, y: Math.max(L.y, G.y) - 3.5 }, m2 = { x: (G.x + R.x) / 2, y: Math.max(G.y, R.y) - 3 }
-    s += `<polygon points="${P([apex, L, { x: L.x + 2, y: L.y + 2.5 }, m1, G])}" fill="#fbfcfd"/>
-      <polygon points="${P([apex, G, m2, { x: R.x - 1.5, y: R.y + 2 }, R])}" fill="#c4d0de"/>
-      <polygon points="${P([{ x: px - w, y: py }, jl, apex, jr, { x: px + w, y: py }])}" fill="none" stroke="#3b434e" stroke-opacity=".55" stroke-width=".7" stroke-linejoin="round"/>`
-    if (oy > 20) front.push({ x: px, y: py })
+    s += hedge
+    if (i === 2 && mill) {
+      const my = c.y(millX) + 3
+      s += use('f-mill', millX, my, 0.9) + `<g transform="translate(${f(millX)} ${f(my - 13.5)}) rotate(${20 + Math.floor(rnd() * 50)}) scale(.8)"><use href="#f-sails"/></g>`
+    } else if (i > 0 && i < 4 && rnd() < 0.7) {
+      const tx = x + (rnd() < 0.5 ? -1 : 1) * (26 + rnd() * 12)
+      s += use('f-oak2', tx, c.y(tx) + 1.5, 0.6 + rnd() * 0.2)
+    }
+    s += `<path d="${c.path(0)}V${f(y + 62)}H${f(x - 60)}Z" fill="${base}"/>`
+    for (let k = 1; k < 9; k++) {
+      s += `<path d="${c.path(k * (1.9 + k * 0.17))}" fill="none" stroke="${k % 2 ? dark : lit}" stroke-width="${k % 2 ? 0.9 : 0.7}" stroke-opacity="${k % 2 ? 0.5 : 0.6}"/>`
+    }
+    s += `<path d="${c.path(0.5)}" fill="none" stroke="${lit}" stroke-width="1.1" stroke-opacity=".9"/>`
+  })
+  // round bales, either side of the number
+  for (const side of [-1, 1]) for (let k = 0; k < 2; k++) s += use('f-bale', x + side * (27 + rnd() * 10), y + (k ? 19 : 8) + rnd() * 5, 0.8 + rnd() * 0.25)
+  // tall wheat along the front edge
+  for (const row of [0, 1]) for (let wx = x - 46 + row * 1.7; wx < x + 46; wx += 3.4) {
+    const by = y + 36 + row * 7 + (rnd() - 0.5) * 2 - Math.abs(wx - x) * 0.32 + (row ? 6 : 0)
+    s += `<use href="#f-ear" transform="translate(${f(wx)} ${f(by + 9)}) rotate(${f((rnd() - 0.5) * 18)}) scale(${f2(0.9 + rnd() * 0.25)})"/>`
   }
-  if (front.length) {
-    const m = front[Math.floor(rnd() * front.length)]
-    s += use('f-mine', m.x - 3, m.y - 1)
-  }
-  for (const p of ring(rnd, x, y, 3, [26, 36]).sort((p, q) => p.y - q.y)) s += use('f-boulder', p.x, p.y, 0.9 + rnd() * 0.4)
   return s
 }
 
+/** Clay country: banded red ridges, a dug pit, a kiln and stacks of fired brick. */
+function hills(x: number, y: number, rnd: Rnd): string {
+  let s = `<rect x="${f(x - 50)}" y="${f(y - 54)}" width="100" height="108" fill="#d9683a"/>`
+  const cols: [string, string][] = [['#ee8a58', '#b04a22'], ['#dd6b3b', '#9c3d1a'], ['#e67a48', '#a8431e'], ['#cf5b2f', '#8a3415']]
+  const kilnX = x + (rnd() < 0.5 ? -1 : 1) * (27 + rnd() * 4)
+  const ys = [-34, -16, 6, 27, 44]
+  ys.forEach((oy, i) => {
+    const [lit, dark] = cols[i % 4]
+    const c = crest(x, y + oy, 6 + rnd() * 6, (i % 2 ? 1 : -1) * (14 + rnd() * 26), (rnd() - 0.5) * 16)
+    if (i === 2) s += use('f-kiln', kilnX, c.y(kilnX) + 3, 1.1)
+    if (i === 1 || i === 3) for (let k = 0; k < 3; k++) {
+      const bx = x + (rnd() - 0.5) * 84
+      s += `<circle cx="${f(bx)}" cy="${f(c.y(bx) - 0.5)}" r="${f(1.6 + rnd() * 1.4)}" fill="${rnd() < 0.5 ? '#6f8a35' : '#55702a'}"/>`
+    }
+    s += `<path d="${c.path(0)}V${f(y + 62)}H${f(x - 60)}Z" fill="${lit}"/>`
+    // strata: wide soft bands, then thin dark seams
+    s += `<path d="${c.path(8)}" fill="none" stroke="${dark}" stroke-width="7" stroke-opacity=".28"/><path d="${c.path(16)}" fill="none" stroke="${dark}" stroke-width="9" stroke-opacity=".42"/>`
+    for (const k of [5, 11.5, 18]) s += `<path d="${c.path(k + rnd() * 2)}" fill="none" stroke="#7c2c10" stroke-opacity=".42" stroke-width=".7"/>`
+    s += `<path d="${c.path(0.6)}" fill="none" stroke="#ffc39c" stroke-width="1.2" stroke-opacity=".85"/>`
+  })
+  const px = 2 * x - kilnX, py = y + 13
+  s += `<ellipse cx="${f(px)}" cy="${f(py)}" rx="11" ry="5.6" fill="#a5441f"/><ellipse cx="${f(px)}" cy="${f(py + 0.8)}" rx="9" ry="4.2" fill="#7a2b10"/><ellipse cx="${f(px)}" cy="${f(py + 1.8)}" rx="6.2" ry="2.5" fill="#4a1707"/>
+    <path d="M${f(px - 11)} ${f(py)}a11 5.6 0 0 1 22 0" fill="none" stroke="#ffb98f" stroke-width=".9" opacity=".8"/>`
+  s += use('f-bricks', x - 10 + rnd() * 4, y + 38, 1.05) + use('f-bricks', x + 11 + rnd() * 5, y + 36, 0.85)
+  s += use('f-bricks', px + 2, y - 15, 0.8)
+  return s
+}
+
+type V = { x: number; y: number }
+const mixV = (a: V, b: V, t: number): V => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })
+const pl = (p: V[]) => p.map((q) => `${f(q.x)},${f(q.y)}`).join(' ')
+
+/** A jagged line from a to b, broken into n pieces. */
+function jag(rnd: Rnd, a: V, b: V, n: number, amp: number): V[] {
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const p = mixV(a, b, i / n)
+    return i === 0 || i === n ? p : { x: p.x + (rnd() - 0.5) * amp, y: p.y + (rnd() - 0.5) * amp }
+  })
+}
+
+/** One rocky peak: lit west face, shaded east face, a broken ridge between them, and snow. */
+function peak(rnd: Rnd, px: number, py: number, w: number, h: number): string {
+  const apex = { x: px + (rnd() - 0.5) * w * 0.3, y: py - h }
+  const wl = { x: px - w, y: py }, wr = { x: px + w, y: py }, foot = { x: apex.x + w * (0.05 + rnd() * 0.25), y: py }
+  const L = jag(rnd, apex, wl, 5, 4), R = jag(rnd, apex, wr, 5, 4), G = jag(rnd, apex, foot, 5, 5)
+  let s = `<polygon points="${pl([...L, ...[...G].reverse()])}" fill="url(#g-rocklit)"/><polygon points="${pl([...R, ...[...G].reverse()])}" fill="url(#g-rockdark)"/>`
+  // crags: darker gullies on the lit face, pale ribs on the shaded one
+  for (let k = 1; k < 5; k++) {
+    const a = mixV(L[k], G[k], 0.25 + rnd() * 0.3), b = { x: a.x - w * 0.12 + rnd() * 3, y: a.y + h * 0.24 }
+    s += `<polygon points="${pl([a, { x: a.x + w * 0.13, y: a.y + h * 0.13 }, b])}" fill="#5d6a7a" opacity=".5"/>`
+    const c = mixV(G[k], R[k], 0.3 + rnd() * 0.35), d = { x: c.x + w * 0.16, y: c.y + h * 0.24 }
+    s += `<polygon points="${pl([c, { x: c.x - w * 0.05, y: c.y + h * 0.17 }, d])}" fill="#9aa8b8" opacity=".38"/>`
+  }
+  // snow, with a ragged lower edge
+  const sl = mixV(L[2], L[1], 0.15), sg = G[2], sr = mixV(R[2], R[1], 0.3)
+  const m = (a: V, b: V, t: number, dy: number) => { const q = mixV(a, b, t); return { x: q.x, y: q.y + dy } }
+  const d = h * 0.09
+  s += `<polygon points="${pl([apex, L[1], sl, m(sl, sg, 0.25, -d), m(sl, sg, 0.5, d), m(sl, sg, 0.75, -d), { x: sg.x, y: sg.y + d }, G[1]])}" fill="#fdfeff"/>
+    <polygon points="${pl([apex, G[1], { x: sg.x, y: sg.y + d }, m(sg, sr, 0.3, -d * 1.2), m(sg, sr, 0.6, d * 0.8), sr, R[1]])}" fill="#b4c8df"/>`
+  return s
+}
+
+/** High country: ranks of snowy peaks with mist between them, and pines and a mine at their feet. */
+function mountains(x: number, y: number, rnd: Rnd): string {
+  let s = `<rect x="${f(x - 50)}" y="${f(y - 54)}" width="100" height="108" fill="#a9bccd"/>`
+  const j = (n: number) => (rnd() - 0.5) * n
+  const ranks: { y: number; peaks: [number, number, number][] }[] = [
+    { y: -8, peaks: [[-22, 22, 32], [22, 22, 30], [1, 25, 43]] },
+    { y: 19, peaks: [[-4, 24, 24], [-36, 23, 37], [35, 24, 40]] },
+    { y: 47, peaks: [[-22, 24, 28], [25, 24, 29], [2, 20, 20]] },
+  ]
+  for (const r of ranks) {
+    for (const [ox, w, h] of r.peaks) s += peak(rnd, x + ox + j(5), y + r.y, w + j(4), h + j(5))
+    s += `<rect x="${f(x - 50)}" y="${f(y + r.y - 13)}" width="100" height="13.4" fill="url(#g-mist)"/>`
+    if (r.y < 40) s += `<rect x="${f(x - 50)}" y="${f(y + r.y)}" width="100" height="24" fill="#a9bccd"/>`
+  }
+  // the green foot of the range
+  const c = crest(x, y + 45, 3, j(40), j(6))
+  s += `<path d="${c.path(0)}V${f(y + 62)}H${f(x - 60)}Z" fill="#6f9a55"/><path d="${c.path(0.4)}" fill="none" stroke="#b5d58d" stroke-width="1" stroke-opacity=".7"/>`
+  s += use('f-mine', x + j(10), y + 37.5, 0.95)
+  const side = rnd() < 0.5 ? -1 : 1
+  for (const [ox, oy, sc] of [[-27, 39, 0.55], [-21, 43, 0.62], [-14, 46, 0.5], [17, 45, 0.6], [24, 41, 0.5], [side * 40, 27, 0.5], [side * 36, 30, 0.6]]) {
+    s += use(rnd() < 0.5 ? 'f-pine1' : 'f-pine2', x + ox + j(4), y + oy, sc)
+  }
+  return s
+}
+
+/** Sweeping dunes: each has a sunlit back and a shaded slip face under a curling ridge. */
 function desert(x: number, y: number, rnd: Rnd): string {
-  let s = ''
-  for (let i = 0; i < 24; i++) {
-    const yy = y - 58 + i * 5 + (rnd() - 0.5) * 2
-    const a = 1.5 + rnd() * 2
-    s += `<path d="M${f(x - 62)} ${f(yy)}q7.5 ${f(-a)} 15 0t15 0 15 0 15 0 15 0 15 0 15 0 15 0" fill="none" stroke="${i % 2 ? '#d5b36c' : '#fff4d6'}" stroke-opacity="${i % 2 ? 0.45 : 0.5}" stroke-width=".7"/>`
-  }
-  const dunes: [number, number, number, number][] = [[-22, -22, 28, 12], [24, -2, 26, 11], [-12, 36, 32, 12], [28, 44, 18, 8]]
-  for (const [dx, dy, w, h] of dunes) s += mound(x + dx + (rnd() - 0.5) * 6, y + dy, w, h, '#fbf0d0', '#d9b56d', '#fffaf0')
-  const pts = ring(rnd, x, y, 5, [24, 36]).map((p, i) => ({ ...p, i }))
-  pts.sort((p, q) => p.y - q.y)
-  for (const p of pts) s += p.i < 2 ? use('f-cactus', p.x, p.y + 6, 0.9 + rnd() * 0.3) : use('f-rock', p.x, p.y + 3, 0.8 + rnd() * 0.5)
+  let s = `<rect x="${f(x - 50)}" y="${f(y - 54)}" width="100" height="108" fill="#f6e3ae"/>`
+  const ys = [-34, -14, 8, 30]
+  ys.forEach((oy, i) => {
+    const flip = (i % 2 ? 1 : -1) * (rnd() < 0.85 ? 1 : -1)
+    const X = (v: number) => f(x + flip * v), yy = y + oy + (rnd() - 0.5) * 5, h = 13 + rnd() * 6
+    const ridge = `M${X(-60)} ${f(yy + 9)}C${X(-34)} ${f(yy + 5)} ${X(-24)} ${f(yy - h)} ${X(-4)} ${f(yy - h)}`
+    s += `<path d="${ridge}C${X(16)} ${f(yy - h)} ${X(26)} ${f(yy + 6)} ${X(60)} ${f(yy + 4)}V${f(y + 62)}H${X(-60)}Z" fill="${i % 2 ? '#f3d998' : '#f8e4b0'}"/>
+      <path d="M${X(-4)} ${f(yy - h)}C${X(16)} ${f(yy - h)} ${X(26)} ${f(yy + 6)} ${X(60)} ${f(yy + 4)}C${X(38)} ${f(yy + 15)} ${X(10)} ${f(yy + 16)} ${X(-10)} ${f(yy + 20)}C${X(8)} ${f(yy + 7)} ${X(7)} ${f(yy - 4)} ${X(-4)} ${f(yy - h)}Z" fill="url(#g-slip)"/>
+      <path d="${ridge}" fill="none" stroke="#fffaf0" stroke-width="1.3" stroke-opacity=".9" stroke-linecap="round"/>`
+    for (let k = 1; k < 5; k++) s += `<path d="M${X(-52 + k * 3)} ${f(yy + 9 + k * 3.4)}q${f(flip * 12)} ${f(-3 - k * 0.3)} ${f(flip * 24)} ${f(-6)}" fill="none" stroke="#cfa65a" stroke-opacity=".45" stroke-width=".7" stroke-linecap="round"/>`
+  })
+  const pts: [string, number, number, number][] = [['f-cactus', -24, -8, 1.15], ['f-cactus', 27, 24, 0.95], ['f-rock', -14, 0, 0.8], ['f-rock', 17, 35, 1], ['f-rock', 6, -26, 0.7]]
+  const m = rnd() < 0.5 ? -1 : 1
+  for (const [id, ox, oy, sc] of pts.sort((p, q) => p[2] - q[2])) s += use(id, x + m * ox + (rnd() - 0.5) * 8, y + oy + (rnd() - 0.5) * 6, sc)
   return s
 }
 
-/** Gold field: ochre rock with a stream panning down past glinting nuggets and a mine entrance. */
+/** Gold field: ochre ridges veined with ore, a panning stream, a mine, and nuggets that catch the light. */
 function gold(x: number, y: number, rnd: Rnd): string {
-  let s = strokes(rnd, x, y, 26, ['#fff0a8', '#b8860f', '#f4c64a'], { len: [8, 18], w: [1.2, 2.6], op: [0.25, 0.5] })
-  const rocks: [number, number, number, number][] = [[-26, -14, 24, 22], [22, -22, 26, 26], [-30, 30, 20, 16], [28, 30, 22, 18]]
-  for (const [dx, dy, w, h] of rocks) s += mound(x + dx + (rnd() - 0.5) * 4, y + dy, w, h, '#f2c757', '#9c6b12', '#fff1b0')
-  // the stream
-  const sx = x - 40, sy = y - 44
-  s += `<path d="M${f(sx)} ${f(sy)}C${f(x - 4)} ${f(y - 30)} ${f(x - 30)} ${f(y + 2)} ${f(x + 2)} ${f(y + 22)}S${f(x + 30)} ${f(y + 38)} ${f(x + 44)} ${f(y + 58)}" fill="none" stroke="#2f86c4" stroke-width="7" stroke-linecap="round"/>
-    <path d="M${f(sx)} ${f(sy)}C${f(x - 4)} ${f(y - 30)} ${f(x - 30)} ${f(y + 2)} ${f(x + 2)} ${f(y + 22)}S${f(x + 30)} ${f(y + 38)} ${f(x + 44)} ${f(y + 58)}" fill="none" stroke="#bfe6ff" stroke-width="1.6" stroke-dasharray="4 6" stroke-linecap="round" opacity=".8"/>`
-  s += use('f-mine', x + 18, y - 6)
-  for (const p of ring(rnd, x, y, 9, [24, 40])) {
-    const r = 1.6 + rnd() * 1.8
-    s += `<g transform="translate(${f(p.x)} ${f(p.y)})"><path d="M${f(-r)} 0L0 ${f(-r * 0.8)}L${f(r)} ${f(-r * 0.2)}L${f(r * 0.6)} ${f(r * 0.7)}L${f(-r * 0.7)} ${f(r * 0.6)}Z" fill="#ffd84a" stroke="#8a5d07" stroke-width=".5"/>
-      <path d="M-.8-2.8v-1.6M-1.6-3.6h1.6" stroke="#fffbe6" stroke-width=".6" opacity=".9"/></g>`
+  let s = `<rect x="${f(x - 50)}" y="${f(y - 54)}" width="100" height="108" fill="#d99f2b"/>`
+  const cols: [string, string][] = [['#f0bd45', '#a86e12'], ['#dda130', '#8f5a0c'], ['#f6cb58', '#b67a18'], ['#d3952a', '#84520a']]
+  const m = rnd() < 0.5 ? -1 : 1
+  const ys = [-34, -14, 8, 30]
+  ys.forEach((oy, i) => {
+    const [lit, dark] = cols[i]
+    const c = crest(x, y + oy, 6 + rnd() * 6, (i % 2 ? 1 : -1) * (12 + rnd() * 26), (rnd() - 0.5) * 18)
+    s += `<path d="${c.path(0)}V${f(y + 62)}H${f(x - 60)}Z" fill="${lit}"/>
+      <path d="${c.path(9)}" fill="none" stroke="${dark}" stroke-width="7" stroke-opacity=".25"/><path d="${c.path(17)}" fill="none" stroke="${dark}" stroke-width="9" stroke-opacity=".4"/>
+      <path d="${c.path(6)}" fill="none" stroke="#fff3b0" stroke-width="1.4" stroke-opacity=".8" stroke-dasharray="7 4 2 9 12 6"/>
+      <path d="${c.path(0.6)}" fill="none" stroke="#ffeeb0" stroke-width="1.2" stroke-opacity=".85"/>`
+    if (i === 1) s += use('f-mine', x + m * 29, y + 3, 1.25)
+  })
+  const X = (v: number) => f(x - m * v)
+  const stream = `M${X(48)} ${f(y - 14)}C${X(24)} ${f(y - 6)} ${X(42)} ${f(y + 14)} ${X(22)} ${f(y + 24)}S${X(6)} ${f(y + 36)} ${X(2)} ${f(y + 58)}`
+  s += `<g fill="none" stroke-linecap="round"><path d="${stream}" stroke="#8a5d14" stroke-width="10" stroke-opacity=".6"/><path d="${stream}" stroke="#3f9fd6" stroke-width="7"/><path d="${stream}" stroke="#d2f0ff" stroke-width="1.5" stroke-dasharray="5 6" opacity=".85"/></g>`
+  for (const p of ring(rnd, x, y, 9, [27, 40])) {
+    const r = 2 + rnd() * 1.8
+    s += `<g transform="translate(${f(p.x)} ${f(p.y)})"><path d="M${f(-r)} 0L0 ${f(-r * 0.9)}L${f(r)} ${f(-r * 0.2)}L${f(r * 0.6)} ${f(r * 0.7)}L${f(-r * 0.7)} ${f(r * 0.6)}Z" fill="#ffe25e" stroke="#7d5205" stroke-width=".6"/>
+      <path d="M${f(-r * 0.6)} ${f(-r * 0.1)}L0 ${f(-r * 0.6)}" stroke="#fffce8" stroke-width=".8" stroke-linecap="round"/></g>`
   }
   return s
 }
 
 /** Lake: open water ringed by a reedy shore, with ripples and a leaping fish. */
 function lake(x: number, y: number, rnd: Rnd): string {
-  let s = `<ellipse cx="${f(x)}" cy="${f(y + 2)}" rx="44" ry="40" fill="#6dbb3e" opacity=".55"/>
+  let s = `<rect x="${f(x - 50)}" y="${f(y - 54)}" width="100" height="108" fill="#86c653"/>${strokes(rnd, x, y, 60, ['#5f9e37', '#c8ef8f', '#74b545'], { len: [2.5, 5], w: [0.7, 1.1], op: [0.5, 0.85], angle: -Math.PI / 2, jitter: 0.7 })}
     <ellipse cx="${f(x)}" cy="${f(y + 2)}" rx="38" ry="34" fill="#e9d59a"/>
     <ellipse cx="${f(x)}" cy="${f(y + 3)}" rx="34" ry="30" fill="#2f86c4"/>
     <ellipse cx="${f(x - 6)}" cy="${f(y - 4)}" rx="24" ry="18" fill="#59aee0" opacity=".7"/>`
@@ -468,11 +543,12 @@ function palm(x: number, y: number, sc: number): string {
 /** Fog over an unexplored tile: soft cloud banks and a question mark. */
 export function fogArt(x: number, y: number, rnd: Rnd): string {
   let s = ''
-  for (let i = 0; i < 7; i++) {
-    const px = x + (rnd() - 0.5) * 70, py = y + (rnd() - 0.5) * 70
-    s += `<ellipse cx="${f(px)}" cy="${f(py)}" rx="${f(16 + rnd() * 16)}" ry="${f(7 + rnd() * 6)}" fill="#fff" opacity="${f2(0.18 + rnd() * 0.2)}"/>`
+  for (let i = 0; i < 15; i++) {
+    const px = x + (rnd() - 0.5) * 84, py = y - 44 + i * 6.2 + (rnd() - 0.5) * 8, r = 17 + rnd() * 14
+    // a cool shadow under each puff gives the bank some depth
+    s += `<ellipse cx="${f(px + 2)}" cy="${f(py + 6)}" rx="${f(r)}" ry="${f(r * 0.5)}" fill="#5f7589" opacity=".13"/><ellipse cx="${f(px)}" cy="${f(py)}" rx="${f(r * 1.25)}" ry="${f(r * 0.72)}" fill="url(#g-puff)" opacity="${f2(0.5 + rnd() * 0.3)}"/>`
   }
-  return s + `<text x="${f(x)}" y="${f(y + 9)}" text-anchor="middle" font-size="26" font-weight="700" fill="#eef3f7" fill-opacity=".85" class="num">?</text>`
+  return s + `<text x="${f(x)}" y="${f(y + 9)}" text-anchor="middle" font-size="27" font-weight="700" fill="#4c6277" fill-opacity=".6" class="num">?</text>`
 }
 
 /** The painted landscape for one tile (to be clipped to the hex by the caller). */
@@ -484,7 +560,7 @@ export function paintTile(res: Resource, x: number, y: number, seed: number): st
 const ICON: Record<Producing, [string, number, number]> = {
   forest: ['f-pine1', 0.42, 4.4],
   pasture: ['f-sheep', 0.55, 3.2],
-  fields: ['f-stook', 0.5, 3.8],
+  fields: ['f-sheaf', 0.55, 5],
   hills: ['f-bricks', 0.55, 2.6],
   mountains: ['f-peakicon', 0.62, 3.4],
 }

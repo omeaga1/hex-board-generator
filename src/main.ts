@@ -45,8 +45,6 @@ app.innerHTML = `
       <div id="board" aria-live="polite">
         <div class="zoom-layer"></div>
         <div class="zoom-ctl" aria-label="Zoom">
-          <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
-          <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
           <button type="button" id="zoomReset" aria-label="Fit board">Fit</button>
         </div>
       </div>
@@ -55,6 +53,10 @@ app.innerHTML = `
         <button type="button" id="roll" class="primary">New board</button>
         <button type="button" id="share">Copy link</button>
         <button type="button" id="png">Save image</button>
+        <span class="zoom-btns">
+          <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
+          <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
+        </span>
         <span class="kbd">or press <b>Space</b></span>
       </div>
     </section>
@@ -139,7 +141,8 @@ function readForm(): Options {
 function summary(b: Board) {
   const r = balance(b.layout, b.tiles)
   const grade = r.score >= 85 ? 'Very fair' : r.score >= 70 ? 'Fair' : r.score >= 50 ? 'A bit uneven' : 'Uneven'
-  $('#summary').innerHTML = `<span><b>${MODE_DEFS[options.mode].name}</b></span><span><b>${grade}</b> board</span><span>Best spot <b>${r.topSpot}</b> pips</span><span class="seed">#${seed}</span>`
+  const tone = r.score >= 85 ? 'great' : r.score >= 70 ? 'good' : r.score >= 50 ? 'ok' : 'poor'
+  $('#summary').innerHTML = `<span class="mode">${MODE_DEFS[options.mode].name}</span><span class="grade ${tone}">${grade}</span><span>Best spot <b>${r.topSpot}</b> pips</span><span class="seed">#${seed}</span>`
 }
 
 function draw(animate = true) {
