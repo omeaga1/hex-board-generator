@@ -7,6 +7,7 @@ import { MODES, type Board, type Mode, type Options } from './engine/types'
 import { MODE_DEFS } from './engine/modes'
 import { renderBoard } from './render'
 import { bakeTextures } from './textures'
+import { initZoom } from './zoom'
 
 type Rule = 'noAdjacent68' | 'noSameNumberAdjacent' | 'resourceEquity' | 'noSameResourceAdjacent'
 const RULES: { key: Rule; label: string }[] = [
@@ -41,7 +42,14 @@ app.innerHTML = `
   </header>
   <div class="layout">
     <section class="stage">
-      <div id="board" aria-live="polite"></div>
+      <div id="board" aria-live="polite">
+        <div class="zoom-layer"></div>
+        <div class="zoom-ctl" aria-label="Zoom">
+          <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
+          <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
+          <button type="button" id="zoomReset" aria-label="Fit board">Fit</button>
+        </div>
+      </div>
       <div id="summary"></div>
       <div class="bar">
         <button type="button" id="roll" class="primary">New board</button>
@@ -97,6 +105,7 @@ app.innerHTML = `
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!
 const form = $<HTMLFormElement>('#opts')
 const boardEl = $('#board')
+const layer = $('.zoom-layer')
 
 function syncForm() {
   form.querySelector<HTMLSelectElement>('select[name=mode]')!.value = options.mode
@@ -135,8 +144,8 @@ function summary(b: Board) {
 
 function draw(animate = true) {
   board = generate(seed, options)
-  boardEl.innerHTML = renderBoard(board, { spots })
-  if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) boardEl.querySelector('svg')!.classList.add('animate')
+  layer.innerHTML = renderBoard(board, { spots })
+  if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) layer.querySelector('svg')!.classList.add('animate')
   summary(board)
   writeUrl()
 }
@@ -148,13 +157,17 @@ form.addEventListener('change', (e) => {
     draw(false)
     return
   }
+  const prev = options
   options = readForm()
+  // A new mode or player count changes the board's shape, so start again from the whole board.
+  if (prev.mode !== options.mode || prev.size !== options.size) zoom.reset()
   syncModeUi()
   draw(t.name !== 'revealFog')
 })
 form.addEventListener('submit', (e) => e.preventDefault())
 
 function reroll() {
+  zoom.reset()
   seed = randomSeed()
   draw()
   if ('vibrate' in navigator && matchMedia('(pointer: coarse)').matches) navigator.vibrate?.(8)
@@ -253,21 +266,17 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setSheet(f
   head.addEventListener('touchcancel', end)
 }
 
-// ---- swipe the board sideways for a new one ----
-{
-  let x0 = 0, y0 = 0, t0 = 0
-  boardEl.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now() }, { passive: true })
-  boardEl.addEventListener('touchend', (e) => {
-    if (e.touches.length) return // ignore the end of a pinch
-    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && Date.now() - t0 < 600) {
-      boardEl.classList.remove('swipe-l', 'swipe-r')
-      void boardEl.offsetWidth
-      boardEl.classList.add(dx < 0 ? 'swipe-l' : 'swipe-r')
-      reroll()
-    }
-  }, { passive: true })
-}
+// ---- pinch-zoom, pan, and swipe the board sideways for a new one ----
+// (a swipe only counts for one finger at normal size, so pinching never deals a new board)
+const zoom = initZoom(boardEl, layer, (dir) => {
+  boardEl.classList.remove('swipe-l', 'swipe-r')
+  void boardEl.offsetWidth
+  boardEl.classList.add(dir < 0 ? 'swipe-l' : 'swipe-r')
+  reroll()
+}, () => {})
+$('#zoomIn').addEventListener('click', () => zoom.zoomBy(1.6))
+$('#zoomOut').addEventListener('click', () => zoom.zoomBy(1 / 1.6))
+$('#zoomReset').addEventListener('click', () => zoom.reset(true))
 
 $('#roll').addEventListener('click', reroll)
 $('#roll2').addEventListener('click', reroll)
