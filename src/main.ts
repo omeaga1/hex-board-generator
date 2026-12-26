@@ -17,6 +17,9 @@ const RULES: { key: Rule; label: string }[] = [
   { key: 'noSameResourceAdjacent', label: 'No matching terrain side by side' },
 ]
 
+// Upright phones get the wide island maps turned on their side, which makes every tile larger.
+const uprightPhone = matchMedia('(max-width: 820px) and (orientation: portrait)')
+
 // ---- state lives in the URL so any board can be shared as a link ----
 let { seed, options, heatmap: spots } = parseHash(location.hash)
 let board: Board
@@ -45,8 +48,6 @@ app.innerHTML = `
       <div id="board" aria-live="polite">
         <div class="zoom-layer"></div>
         <div class="zoom-ctl" aria-label="Zoom">
-          <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
-          <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
           <button type="button" id="zoomReset" aria-label="Fit board">Fit</button>
         </div>
       </div>
@@ -55,6 +56,10 @@ app.innerHTML = `
         <button type="button" id="roll" class="primary">New board</button>
         <button type="button" id="share">Copy link</button>
         <button type="button" id="png">Save image</button>
+        <span class="zoom-btns">
+          <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
+          <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
+        </span>
         <span class="kbd">or press <b>Space</b></span>
       </div>
     </section>
@@ -139,12 +144,13 @@ function readForm(): Options {
 function summary(b: Board) {
   const r = balance(b.layout, b.tiles)
   const grade = r.score >= 85 ? 'Very fair' : r.score >= 70 ? 'Fair' : r.score >= 50 ? 'A bit uneven' : 'Uneven'
-  $('#summary').innerHTML = `<span><b>${MODE_DEFS[options.mode].name}</b></span><span><b>${grade}</b> board</span><span>Best spot <b>${r.topSpot}</b> pips</span><span class="seed">#${seed}</span>`
+  const tone = r.score >= 85 ? 'great' : r.score >= 70 ? 'good' : r.score >= 50 ? 'ok' : 'poor'
+  $('#summary').innerHTML = `<span class="mode">${MODE_DEFS[options.mode].name.split(':')[0]}</span><span class="grade ${tone}">${grade}</span><span>Best spot <b>${r.topSpot}</b> pips</span><span class="seed">#${seed}</span>`
 }
 
 function draw(animate = true) {
   board = generate(seed, options)
-  layer.innerHTML = renderBoard(board, { spots })
+  layer.innerHTML = renderBoard(board, { spots, upright: uprightPhone.matches })
   if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) layer.querySelector('svg')!.classList.add('animate')
   summary(board)
   writeUrl()
@@ -203,7 +209,7 @@ async function share(btn: HTMLButtonElement) {
 }
 
 async function savePng() {
-  const svgText = renderBoard(board, { spots })
+  const svgText = renderBoard(board, { spots, upright: uprightPhone.matches })
   const img = new Image()
   img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgText)
   await img.decode()
@@ -298,6 +304,8 @@ document.addEventListener('keydown', (e) => {
   e.preventDefault()
   reroll()
 })
+
+uprightPhone.addEventListener('change', () => { if (board) { zoom.reset(); draw(false) } })
 
 syncForm()
 // Bake terrain textures once (fast boards on phones), then draw. Never wait more than ~1.2s.
