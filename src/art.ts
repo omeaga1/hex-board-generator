@@ -10,7 +10,6 @@ export type Rnd = () => number
 
 const f = (n: number) => n.toFixed(1)
 const f2 = (n: number) => n.toFixed(2)
-const S3 = Math.sqrt(3)
 const lerp = ([a, b]: [number, number], t: number) => a + (b - a) * t
 
 /** Tiny deterministic RNG so a board always paints the same way. */
@@ -22,9 +21,6 @@ export function hexRng(seed: number): Rnd {
     return ((a ^= a >>> 16) >>> 0) / 4294967296
   }
 }
-
-/** Is (dx, dy) inside a pointy-top hex of circumradius r centered at the origin? */
-const inHex = (dx: number, dy: number, r: number) => Math.abs(dx) <= (r * S3) / 2 && Math.abs(dy) <= r - Math.abs(dx) / S3
 
 /** [light, mid, dark] per terrain */
 export const PALETTE: Record<Resource, [string, string, string]> = {
@@ -54,6 +50,9 @@ const PIECES = `
   <linearGradient id="g-rockdark" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#586678"/><stop offset=".6" stop-color="#4b5869"/><stop offset="1" stop-color="#66778a"/></linearGradient>
   <linearGradient id="g-mist" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#a9bccd" stop-opacity="0"/><stop offset="1" stop-color="#a9bccd" stop-opacity=".9"/></linearGradient>
   <linearGradient id="g-slip" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#c8964a"/><stop offset="1" stop-color="#e6c27a" stop-opacity=".25"/></linearGradient>
+  <linearGradient id="g-haze" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#a9d8c4" stop-opacity="0"/><stop offset="1" stop-color="#a9d8c4" stop-opacity=".8"/></linearGradient>
+  <linearGradient id="g-stone" x1="0" x2="1"><stop offset="0" stop-color="#f1e8d8"/><stop offset=".5" stop-color="#cfc3ae"/><stop offset="1" stop-color="#8d816f"/></linearGradient>
+  <linearGradient id="g-roof" x1="0" x2="1"><stop offset="0" stop-color="#7fa3c7"/><stop offset=".5" stop-color="#476d95"/><stop offset="1" stop-color="#27435f"/></linearGradient>
   <radialGradient id="g-puff"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".55" stop-color="#f3f7fb" stop-opacity=".5"/><stop offset="1" stop-color="#e6eef5" stop-opacity="0"/></radialGradient>
   <path id="wave" d="M-6 0q3-3 6 0t6 0" fill="none" stroke-linecap="round"/>
 
@@ -231,18 +230,21 @@ function ring(rnd: Rnd, x: number, y: number, n: number, r: [number, number]) {
 /* ---------------------------------- the six terrains ---------------------------------- */
 
 function forest(x: number, y: number, rnd: Rnd): string {
-  let s = strokes(rnd, x, y, 50, ['#153f1f', '#2a7a3b', '#3f9a4e', '#1f6430'], { len: [6, 14], w: [2.5, 5], op: [0.3, 0.55] })
-  const trees: { x: number; y: number; k: number; sc: number }[] = []
-  for (let r = -6; r <= 6; r++) for (let c = -6; c <= 6; c++) {
-    const dx = c * 9.6 + (r & 1 ? 4.8 : 0) + (rnd() - 0.5) * 4
-    const dy = r * 8.6 + (rnd() - 0.5) * 3
-    if (!inHex(dx, dy - 8, 58) || rnd() < 0.08) continue
-    trees.push({ x: x + dx, y: y + dy + 8, k: rnd(), sc: 0.85 + rnd() * 0.35 })
-  }
-  trees.sort((p, q) => p.y - q.y)
-  for (const t of trees) {
-    const id = t.k < 0.2 ? 'f-oak1' : t.k < 0.32 ? 'f-oak2' : t.k < 0.68 ? 'f-pine1' : 'f-pine2'
-    s += use(id, t.x, t.y, t.sc)
+  let s = `<rect x="${f(x - 50)}" y="${f(y - 54)}" width="100" height="108" fill="#174a26"/>`
+  // rows of trees, back to front: hazy and cool in the distance, bright and warm up close
+  const rows = 11
+  for (let r = 0; r < rows; r++) {
+    const depth = r / (rows - 1)
+    const by = y - 43 + r * 10
+    const row: { x: number; y: number }[] = []
+    for (let tx = x - 52 + rnd() * 9; tx < x + 54; tx += 9.5 + rnd() * 5) row.push({ x: tx, y: by + (rnd() - 0.5) * 5 })
+    row.sort((p, q) => p.y - q.y)
+    for (const t of row) {
+      const k = rnd()
+      const id = k < 0.12 ? 'f-oak1' : k < 0.24 ? 'f-oak2' : k < 0.5 ? 'f-pine1' : 'f-pine2'
+      s += use(id, t.x, t.y, 0.86 + depth * 0.36 + rnd() * 0.2)
+    }
+    if (r < 7) s += `<rect x="${f(x - 50)}" y="${f(by - 26)}" width="100" height="30" fill="url(#g-haze)" opacity="${f2(0.34 - depth * 0.4)}"/>`
   }
   return s
 }
@@ -508,14 +510,28 @@ export function fishIcon(x: number, y: number, sc = 1): string {
 /** Landmarks drawn on top of a tile: castle, oasis, glassworks, quarry. */
 export function landmarkArt(kind: 'castle' | 'oasis' | 'glassworks' | 'quarry', x: number, y: number): string {
   if (kind === 'castle') {
-    return `<g transform="translate(${f(x)} ${f(y - 4)})">
-      <ellipse cx="0" cy="28" rx="34" ry="6" fill="#000" opacity=".2"/>
-      <path d="M-30 28V2h6v-6h5v6h6v-6h5v6h6v-6h5v6h6v-6h5v6h6v26Z" fill="#c9bfae" stroke="#4d4538" stroke-width="1.1" stroke-linejoin="round"/>
-      <path d="M-34 28V-14h4v-5h4v5h4v-5h4v5h4V28Z" fill="#d8cfbf" stroke="#4d4538" stroke-width="1.1" stroke-linejoin="round"/>
-      <path d="M14 28V-14h4v-5h4v5h4v-5h4v5h4V28Z" fill="#b5ab99" stroke="#4d4538" stroke-width="1.1" stroke-linejoin="round"/>
-      <path d="M-7 28V14a7 7 0 0 1 14 0v14Z" fill="#4a3320" stroke="#2c1d10" stroke-width="1"/>
-      <path d="M-24-8v6M24-8v6" stroke="#4d4538" stroke-width="1.6"/>
-      <path d="M-24-19v-12" stroke="#4d4538" stroke-width="1"/><path d="M-24-31l9 3-9 3Z" fill="#c0392b"/>
+    const tower = (tx: number, w: number, top: number, base: number) => `
+      <path d="M${tx - w} ${base}V${top}H${tx + w}V${base}Z" fill="url(#g-stone)" stroke="#4d4538" stroke-width=".7"/>
+      <path d="M${tx - w - 1.6} ${top + 1}V${top - 3}H${tx + w + 1.6}V${top + 1}Z" fill="url(#g-stone)" stroke="#4d4538" stroke-width=".7"/>
+      <path d="M${tx - w - 2.4} ${top - 3}L${tx} ${top - 3 - w * 2.5}L${tx + w + 2.4} ${top - 3}Q${tx} ${top - 0.6} ${tx - w - 2.4} ${top - 3}Z" fill="url(#g-roof)" stroke="#1d3247" stroke-width=".7" stroke-linejoin="round"/>
+      <path d="M${tx - 1} ${top + 9}v-3.4a1 1 0 0 1 2 0v3.4Z" fill="#33291d"/>`
+    const wall = (y0: number, y1: number, x0: number, x1: number) => {
+      let d = `M${x0} ${y1}V${y0}`
+      for (let q = x0; q < x1; q += 6) d += `H${q + 3}V${y0 + 3}H${Math.min(q + 6, x1)}V${q + 6 < x1 ? y0 : y0 + 3}`
+      return `<path d="${d}V${y1}Z" fill="#c6baa5" stroke="#4d4538" stroke-width=".7" stroke-linejoin="round"/>`
+    }
+    let courses = ''
+    for (let r = 0; r < 4; r++) for (let q = -21 + (r % 2) * 3; q < 20; q += 7) if (Math.abs(q + 2) > 8) courses += `M${q} ${12 + r * 4}h4`
+    return `<g transform="translate(${f(x)} ${f(y + 1)})">
+      <ellipse cx="0" cy="29" rx="37" ry="9" fill="#7da850"/><ellipse cx="3" cy="29" rx="33" ry="5" fill="#2e3d18" opacity=".35"/>
+      ${tower(0, 6.5, -15, 20)}
+      <path d="M0-34.2v-8" stroke="#33291d" stroke-width=".9"/><path d="M0-42.2q5-1.6 9 1-4 .6-9 4Z" fill="#c8372d"/>
+      ${wall(6, 28, -23, 23)}<path d="${courses}" stroke="#8d816f" stroke-width=".7"/>
+      ${tower(-24, 6, -2, 29)}${tower(24, 6, -2, 29)}
+      <path d="M-6.5 28V17a6.5 6.5 0 0 1 13 0v11Z" fill="#6d5f4c" stroke="#4d4538" stroke-width=".7"/><path d="M-4.8 28V17.4a4.8 4.8 0 0 1 9.6 0V28Z" fill="#2a1b0e"/>
+      <path d="M-2.4 28V13.4M0 28V12.8M2.4 28V13.4M-4.6 18H4.6M-4.6 22.5H4.6" stroke="#8a6a44" stroke-width=".7"/>
+      <path d="M-4.6 28H4.6L8 35H-8Z" fill="#c9a873"/>
+      ${use('f-oak2', -35, 32, 0.6)}${use('f-oak1', 35, 32, 0.55)}
     </g>`
   }
   if (kind === 'oasis') {

@@ -1,6 +1,6 @@
 import { HEX_SIZE } from './engine/layout'
 import { pips, rankSpots } from './engine/score'
-import type { Board, Resource, Tile } from './engine/types'
+import type { Board, Layout, Resource, Tile } from './engine/types'
 import { BASE, fishIcon, fogArt, hexRng, landmarkArt, paintTile, PALETTE, resourceIcon, terrainDefs } from './art'
 
 export { BASE }
@@ -112,9 +112,9 @@ const defs = () => `
 
 const f = (n: number) => n.toFixed(1)
 
-const hexPoints = (cx: number, cy: number, r: number) =>
+const hexPoints = (cx: number, cy: number, r: number, flat = false) =>
   Array.from({ length: 6 }, (_, i) => {
-    const a = (Math.PI / 180) * (60 * i - 90)
+    const a = (Math.PI / 180) * (60 * i - (flat ? 60 : 90))
     return `${f(cx + r * Math.cos(a))},${f(cy + r * Math.sin(a))}`
   }).join(' ')
 
@@ -160,8 +160,7 @@ const toOutline = (poly: Pt[], q: Pt) => Math.min(...poly.map((a, i) => {
  * The shoreline: every outline of the land (islands and inland water), nudged outward by an
  * uneven few units and smoothed, as one path. Drawn as sand, and stroked wide for the shallows.
  */
-function coastPath(b: Board, landIds: Set<number>, rnd: () => number): string {
-  const { hexes, vertices } = b.layout
+function coastPath({ hexes, vertices }: Layout, landIds: Set<number>, rnd: () => number): string {
   const next = new Map<string, { to: string; hex: number }[]>()
   for (const id of landIds) {
     const h = hexes[id]
@@ -223,13 +222,28 @@ function frameRect(points: Pt[], pad: number): Pt[] {
 
 const P = (poly: Pt[]) => poly.map((p) => `${f(p.x)},${f(p.y)}`).join(' ')
 
-export interface RenderOpts { spots: boolean }
+export interface RenderOpts {
+  spots: boolean
+  /** turn the wide island maps a quarter turn, so they fill an upright phone screen */
+  upright?: boolean
+}
+
+/** The same map turned a quarter turn clockwise. Ids, corners and neighbors all stay the same. */
+function quarterTurn(l: Layout): Layout {
+  const turn = <T extends Pt>(p: T): T => ({ ...p, x: l.height - p.y, y: p.x })
+  return {
+    ...l, width: l.height, height: l.width, hexes: l.hexes.map(turn),
+    vertices: new Map([...l.vertices].map(([k, v]) => [k, turn(v)])),
+  }
+}
 
 const PAD = 42 // width of the ocean band between the island's outermost corners and the frame
 const BADGE = 17 // radius of a harbor badge
 
 export function renderBoard(b: Board, ro: RenderOpts): string {
-  const { layout, tiles, harbors } = b
+  const { tiles, harbors } = b
+  const flat = !!ro.upright && b.layout.shape.startsWith('sea')
+  const layout = flat ? quarterTurn(b.layout) : b.layout
   const verts = [...layout.vertices.values()]
   const islandMap = layout.shape.startsWith('sea')
   const reveal = b.options.revealFog
@@ -265,12 +279,12 @@ export function renderBoard(b: Board, ro: RenderOpts): string {
 
   const rnd = hexRng(layout.hexes.length * 977)
   // fog gets no beach, so it never hints at what lies under it
-  const coast = coastPath(b, new Set(drawn.filter((h) => !fogged(tiles[h.id])).map((h) => h.id)), rnd)
+  const coast = coastPath(layout, new Set(drawn.filter((h) => !fogged(tiles[h.id])).map((h) => h.id)), rnd)
   // soft-edged shallows: the same shoreline stroked from wide and faint to narrow and bright
-  const steps = 12
+  const steps = 22
   const shallows = Array.from({ length: steps }, (_, k) => {
     const t = k / (steps - 1) // 0 far out, 1 at the beach
-    return `<path d="${coast}" stroke="hsl(${(200 - 22 * t).toFixed(0)} ${(68 - 6 * t).toFixed(0)}% ${(55 + 19 * t).toFixed(0)}%)" stroke-width="${f(92 - 72 * t)}" stroke-opacity="${(0.09 + 0.15 * t).toFixed(2)}"/>`
+    return `<path d="${coast}" stroke="hsl(${(200 - 22 * t).toFixed(0)} ${(68 - 6 * t).toFixed(0)}% ${(55 + 19 * t).toFixed(0)}%)" stroke-width="${f(92 - 72 * t)}" stroke-opacity="${(0.045 + 0.09 * t).toFixed(2)}"/>`
   }).join('')
   let ocean = `<polygon points="${P(rim)}" fill="url(#g-rim)" stroke="#2c180a" stroke-width="3" stroke-linejoin="round"/>
     <polygon points="${P(frame(6.5))}" fill="none" stroke="#d6a56c" stroke-opacity=".35" stroke-width="1.4" stroke-linejoin="round"/>
@@ -330,8 +344,8 @@ export function renderBoard(b: Board, ro: RenderOpts): string {
   layout.hexes.forEach((h) => {
     const t = tiles[h.id]
     if (t.resource !== 'sea' || fogged(t)) i++
-    const pts = hexPoints(h.x, h.y, HEX_SIZE - 1.4)
-    const edge = hexPoints(h.x, h.y, HEX_SIZE - 3.2)
+    const pts = hexPoints(h.x, h.y, HEX_SIZE - 1.4, flat)
+    const edge = hexPoints(h.x, h.y, HEX_SIZE - 3.2, flat)
     if (fogged(t)) {
       land += `<g class="tile" style="animation-delay:${i * 12}ms">
         <clipPath id="c${h.id}"><polygon points="${pts}"/></clipPath>
@@ -443,8 +457,8 @@ export function renderBoard(b: Board, ro: RenderOpts): string {
     ${defs()}${ocean}
     <g fill="none" stroke="#d8f0ff" stroke-opacity=".2" stroke-width="1">${grid}</g>
     ${sights}<g>${ports}</g>
-    <g filter="url(#landShadow)">${drawn.map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE)}"/>`).join('')}</g>
-    <g fill="#5b4326">${drawn.map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE + 0.6)}"/>`).join('')}</g>
+    <g filter="url(#landShadow)">${drawn.map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE, flat)}"/>`).join('')}</g>
+    <g fill="#5b4326">${drawn.map((h) => `<polygon points="${hexPoints(h.x, h.y, HEX_SIZE + 0.6, flat)}"/>`).join('')}</g>
     <g>${land}</g><g>${marks}</g><g>${tokens}</g><g class="heat">${heat}</g>
   </svg>`
 }

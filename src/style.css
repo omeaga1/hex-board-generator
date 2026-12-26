@@ -121,7 +121,7 @@ svg.animate .token { animation: drop .4s cubic-bezier(.2, .9, .3, 1) both; }
   .stage { min-height: calc(100dvh - 230px - env(safe-area-inset-bottom)); display: flex; flex-direction: column; justify-content: center; }
   #board { padding: 0 4px; }
   /* keep the whole board, the summary and the bottom bar on one screen */
-  #board svg { max-height: calc(100dvh - 170px - env(safe-area-inset-bottom)); }
+  #board svg { max-height: calc(100dvh - 192px - env(safe-area-inset-bottom)); }
   #summary { padding: 0 12px; font-size: .84rem; gap: 6px 12px; }
   .bar { display: none; }
   footer { margin: 22px 16px 0; }
