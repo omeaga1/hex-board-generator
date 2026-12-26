@@ -55,6 +55,13 @@ describe('generate', () => {
     }
   })
 
+  it('keeps the 3-4 player harbors in their printed order', () => {
+    for (let i = 0; i < 20; i++) {
+      expect(generate(`ports-${i}`, opts({ size: '3-4' })).harbors.map((h) => h.kind))
+        .toEqual(['any', 'any', 'hills', 'forest', 'any', 'fields', 'mountains', 'any', 'pasture'])
+    }
+  })
+
   it('never puts 6 and 8 next to each other by default', () => {
     for (const s of sizes) for (let i = 0; i < 50; i++) {
       const b = generate(`seed-${i}`, opts({ size: s }))
